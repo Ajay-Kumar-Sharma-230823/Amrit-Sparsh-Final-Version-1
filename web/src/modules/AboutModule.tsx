@@ -1,4 +1,4 @@
-﻿﻿'use client';
+'use client';
 
 import React, { useRef, useState, useEffect } from 'react';
 import {
@@ -24,7 +24,6 @@ const mentors = [
 const coreTeam = [
   { name: 'Harsh Sahu', role: 'Research Lead', emoji: '🔬', module: 'MDR', color: '#10B981', image: 'harsh-sahu.jpeg' },
   { name: 'Akshat Yadav', role: 'Co-Founder', emoji: '🚀', module: 'All', color: '#6366F1', image: 'akshat-yadav.jpeg' },
-  { name: 'Shama Rahangdale', role: 'UI/UX Designer', emoji: '🎨', module: 'All', color: '#EC4899', image: 'shama-rahangdale.jpeg' },
   { name: 'Aditya Kumrawat', role: 'AI/ML Researcher', emoji: '🤖', module: 'MDR', color: '#8B5CF6', image: 'aditya-kumrawat.jpeg' },
   { name: 'Anurag Chouhan', role: 'Frontend Developer', emoji: '🖥️', module: 'Student', color: '#14B8A6', image: 'anurag-chouhan.jpeg' },
 ];
@@ -37,26 +36,6 @@ const extendedTeam = [
   { name: 'Radhika Warude', role: 'Support Engineer', emoji: '🛠️', module: 'SOS', color: '#F43F5E', image: 'radhika-warude.jpeg' },
   { name: 'Ujala Thakur', role: 'Project Coordinator', emoji: '📋', module: 'ASHA', color: '#84CC16', image: 'ujala-thakur.jpeg' },
 ];
-const recognitions = [
-  { name: 'SIH',         full: 'Smart India Hackathon',    emoji: '🏆',           color: '#FF6B00' },
-  { name: 'Wipro & APU', full: 'Wipro x APU Bengaluru',   emoji: '🔷',          color: '#2B4EAC' },
-  { name: 'IIT Delhi',   full: 'IIT Delhi Partnership',    emoji: '⚡',             color: '#003580' },
-  { name: 'IIT Indore',  full: 'IIT Indore Collaboration', emoji: '🔬',            color: '#003580' },
-  { name: 'IIM',         full: 'IIM Strategic Partner',    emoji: '📈',            color: '#6B0F1A' },
-  { name: 'MSME',        full: 'MSME, Govt of India',      emoji: '🏛️',color: '#1B6CA8' },
-  { name: 'MP Govt',     full: 'Madhya Pradesh Govt',      emoji: '🗺️', color: '#2D6A4F' },
-  { name: 'AIIMS',       full: 'AIIMS Partnership',        emoji: '🏥',         color: '#B5179E' },
-];
-
-const stats = [
-  { label: 'MDR Tracker',        value: 'v1.0', emoji: '🦠' },
-  { label: 'MahaKumbh Mode',     value: 'v1.0', emoji: '🏛️' },
-  { label: 'Student Healthcare', value: 'v1.0', emoji: '🎓' },
-  { label: 'Emergency SOS',      value: 'v1.0', emoji: '🚨' },
-  { label: 'ASHA Worker Portal', value: 'v1.0', emoji: '🌿' },
-  { label: 'ABHA Integration',   value: 'v1.0', emoji: 'ID' },
-];
-
 const featureTags = [
   'AI-Powered', 'Real-time Analytics', 'Secure ABHA',
   'Rural Reach', 'Emergency Response', 'MDR Tracking',
@@ -636,24 +615,26 @@ export default function AboutModule() {
                     ? '0 0 0 2px var(--accent-primary), 0 32px 80px rgba(90,62,43,0.40), 0 8px 32px rgba(0,0,0,0.25)'
                     : '0 0 0 1.5px var(--border-strong), 0 24px 60px rgba(0,0,0,0.2)',
                   transition: 'box-shadow 0.4s ease',
-                  aspectRatio: '16/9',
                   background: '#000',
                 }}>
-                {/* Glowing border overlay */}
-                <motion.div
-                  animate={{ opacity: videoHovered ? 1 : 0.4 }}
-                  style={{
-                    position: 'absolute', inset: 0, borderRadius: 28, zIndex: 2, pointerEvents: 'none',
-                    border: '1.5px solid rgba(255,255,255,0.12)',
-                  }}
-                />
-                <iframe
-                  src="https://www.youtube.com/embed/Wi8Xgct4jSM?si=BnKj_abAbEeq9ZNE&rel=0&modestbranding=1&color=white"
-                  title="Amrit Sparsh â€” Experience in Action"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                  style={{ width: '100%', height: '100%', border: 'none', display: 'block', position: 'absolute', inset: 0 }}
-                />
+                {/* 16:9 wrapper — paddingTop trick gives iframe a real pixel height */}
+                <div style={{ position: 'relative', width: '100%', paddingTop: '56.25%' }}>
+                  {/* Glowing border overlay */}
+                  <motion.div
+                    animate={{ opacity: videoHovered ? 1 : 0.4 }}
+                    style={{
+                      position: 'absolute', inset: 0, borderRadius: 28, zIndex: 2, pointerEvents: 'none',
+                      border: '1.5px solid rgba(255,255,255,0.12)',
+                    }}
+                  />
+                  <iframe
+                    src="https://www.youtube.com/embed/Wi8Xgct4jSM?si=BnKj_abAbEeq9ZNE&rel=0&modestbranding=1&color=white"
+                    title="Amrit Sparsh – Experience in Action"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none', display: 'block' }}
+                  />
+                </div>
               </motion.div>
 
               {/* Decorative orbiting ring */}
@@ -672,30 +653,6 @@ export default function AboutModule() {
           </FadeIn>
         </div>
       </motion.section>
-
-      {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-          2.  STATS STRIP
-      â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-      <FadeIn>
-        <div style={{
-          background: 'var(--gradient-primary)', borderRadius: 28, padding: '30px 44px',
-          display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 0,
-          marginBottom: 88, boxShadow: 'var(--shadow-xl)',
-          overflow: 'hidden', position: 'relative', zIndex: 1,
-        }}>
-          <div style={{ position: 'absolute', top: -50, right: -50, width: 220, height: 220, borderRadius: '50%', background: 'rgba(255,255,255,0.05)' }} />
-          {stats.map((s, i) => (
-            <motion.div key={s.label}
-              initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }} transition={{ delay: i * 0.07 }}
-              style={{ textAlign: 'center', borderRight: i < stats.length - 1 ? '1px solid rgba(255,255,255,0.12)' : 'none', padding: '0 16px', position: 'relative', zIndex: 1 }}>
-              <div style={{ fontSize: 24 }}>{s.emoji}</div>
-              <div style={{ fontSize: 24, fontWeight: 900, color: 'white', marginTop: 5, letterSpacing: '-0.02em' }}>{s.value}</div>
-              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.62)', marginTop: 3, letterSpacing: '0.05em' }}>{s.label}</div>
-            </motion.div>
-          ))}
-        </div>
-      </FadeIn>
 
       {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
           3.  FOUNDER 3D CARD (Next-Level)
@@ -838,19 +795,6 @@ export default function AboutModule() {
                   <div style={{ fontSize: 11, color: 'rgba(196,181,253,0.6)', marginTop: 10, fontWeight: 700, letterSpacing: '0.05em', fontStyle: 'normal' }}>— Ajay Kumar Sharma, Founder & Visionary</div>
                 </div>
 
-                {/* Stat chips */}
-                <div style={{ display: 'flex', gap: 10, marginBottom: 22, flexWrap: 'wrap' }}>
-                  {[{ val: '6', lbl: 'Modules' }, { val: '8+', lbl: 'Awards' }, { val: '20+', lbl: 'Team' }, { val: '∞', lbl: 'Impact' }].map((s) => (
-                    <div key={s.lbl} style={{
-                      background: 'rgba(124,58,237,0.18)', border: '1px solid rgba(167,139,250,0.3)',
-                      borderRadius: 14, padding: '8px 18px', textAlign: 'center', minWidth: 64,
-                    }}>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#C4B5FD', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>{s.val}</div>
-                      <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.08em', textTransform: 'uppercase', marginTop: 2 }}>{s.lbl}</div>
-                    </div>
-                  ))}
-                </div>
-
                 {/* Tag pills */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {['AI & Healthcare', 'Public Health', 'Emergency SOS', 'Rural Tech', 'ABHA Integration', 'MDR Tracking'].map(tag => (
@@ -916,29 +860,24 @@ export default function AboutModule() {
           6.  RECOGNITION
       â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
       <section style={{ paddingBottom: 88, position: 'relative', zIndex: 1 }}>
-        <SectionTitle eyebrow="Recognition & Validation" title="Trusted by the Best"
-          subtitle="Recognised by India's premier institutions, government bodies, and global technology leaders." />
+        <SectionTitle eyebrow="Recognition & Validation" title="Trusted by the Best" />
         <motion.div
           initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 32, padding: '44px 52px', boxShadow: 'var(--shadow-card)', backdropFilter: 'blur(12px)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 32, rowGap: 40 }}>
-            {recognitions.map((r, i) => (
-              <motion.div key={r.name}
-                initial={{ opacity: 0, scale: 0.85 }} whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }} transition={{ delay: i * 0.07, type: 'spring', damping: 15 }}
-                whileHover={{ scale: 1.1, y: -8, rotate: 3 }}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, cursor: 'default' }}>
-                <motion.div
-                  whileHover={{ boxShadow: `0 0 40px ${r.color}50, 0 16px 40px rgba(0,0,0,0.15)` }}
-                  style={{ width: 88, height: 88, borderRadius: '50%', background: 'var(--accent-surface)', border: '2px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 34, boxShadow: 'var(--shadow-sm)', backdropFilter: 'blur(8px)', transition: 'box-shadow 0.3s ease' }}>
-                  {r.emoji}
-                </motion.div>
-                <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>{r.name}</div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.4, maxWidth: 110 }}>{r.full}</div>
-                </div>
-              </motion.div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(120px, 1fr))', gap: 20, justifyItems: 'center' }}>
+            {Array.from({ length: 8 }).map((_, index) => (
+              <div
+                key={`logo-slot-${index}`}
+                style={{
+                  width: '100%',
+                  minHeight: 88,
+                  borderRadius: 14,
+                  border: '1px dashed var(--border-color)',
+                  background: 'var(--accent-surface)',
+                  opacity: 0.45,
+                }}
+              />
             ))}
           </div>
         </motion.div>
@@ -998,10 +937,14 @@ export default function AboutModule() {
                 <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.72)', marginBottom: 20, lineHeight: 1.65 }}>
                   Partner with us to revolutionize healthcare across India. We are actively seeking collaborators, investors, and healthcare institutions.
                 </p>
-                <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}
-                  style={{ background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', borderRadius: 12, padding: '11px 22px', cursor: 'pointer', color: 'white', fontWeight: 700, fontSize: 13, backdropFilter: 'blur(8px)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <motion.a
+                  href="mailto:ajaysharmacpschool@gmail.com?subject=Collaboration%20with%20Amrit%20Sparsh"
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{ scale: 0.97 }}
+                  style={{ background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)', borderRadius: 12, padding: '11px 22px', cursor: 'pointer', color: 'white', fontWeight: 700, fontSize: 13, backdropFilter: 'blur(8px)', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
+                >
                   Get in Touch <ArrowRight size={14} />
-                </motion.button>
+                </motion.a>
               </div>
             </motion.div>
           </div>

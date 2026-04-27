@@ -1,65 +1,156 @@
-'use client';
+﻿'use client';
 
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useAppStore, Theme } from '@/store/appStore';
+import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  Sun, Moon, Palette, Bell, Shield, User, LogOut, ChevronRight,
-  Smartphone, Globe, Lock, Eye, EyeOff, Trash2, Download, Heart,
-  Volume2, VolumeX, Wifi, Database, Info, Check, Sparkles,
+  Bell,
+  Check,
+  ChevronRight,
+  Download,
+  Eye,
+  EyeOff,
+  Globe,
+  Info,
+  Lock,
+  LogOut,
+  Palette,
+  Shield,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  User,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAppStore, Theme } from '@/store/appStore';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { Float } from '@react-three/drei';
+import * as THREE from 'three';
 
 type SettingsTab = 'appearance' | 'account' | 'notifications' | 'privacy' | 'about';
+type PresetId = 'focus' | 'balanced' | 'immersive';
 
-const TABS: { id: SettingsTab; label: string; icon: React.ElementType }[] = [
-  { id: 'appearance', label: 'Appearance',     icon: Palette  },
-  { id: 'account',    label: 'Account',         icon: User     },
-  { id: 'notifications', label: 'Notifications', icon: Bell   },
-  { id: 'privacy',    label: 'Privacy & Data',  icon: Shield   },
-  { id: 'about',      label: 'About',           icon: Info     },
+const TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
+  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'account', label: 'Account', icon: User },
+  { id: 'notifications', label: 'Alerts', icon: Bell },
+  { id: 'privacy', label: 'Privacy', icon: Shield },
+  { id: 'about', label: 'About', icon: Info },
 ];
 
 const THEMES: { id: Theme; label: string; colors: string[] }[] = [
-  { id: 'dark',  label: 'Dark',       colors: ['#0f0f1a', '#7c3aed', '#06b6d4'] },
-  { id: 'light', label: 'Light',      colors: ['#f8faff', '#6d28d9', '#0891b2'] },
-  { id: 'pink',  label: 'Rose',       colors: ['#1a0a0f', '#ec4899', '#f43f5e'] },
-  { id: 'brown', label: 'Amber',      colors: ['#1a1000', '#b45309', '#d97706'] },
+  { id: 'dark', label: 'Dark Matter', colors: ['#0A0A0A', '#5B5B5B', '#FFFFFF'] },
+  { id: 'light', label: 'Pure Light', colors: ['#F8F6F2', '#D5C9B8', '#6B4F3A'] },
+  { id: 'pink', label: 'Rose Gold', colors: ['#2B0B16', '#9B2447', '#F7B5CC'] },
+  { id: 'brown', label: 'Amber Earth', colors: ['#1C130D', '#6B4F3A', '#D4A574'] },
 ];
 
-function Toggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+function CoreShape({ accent }: { accent: string }) {
+  const shape = React.useRef<THREE.Mesh | null>(null);
+  const ringA = React.useRef<THREE.Mesh | null>(null);
+  const ringB = React.useRef<THREE.Mesh | null>(null);
+
+  useFrame((state) => {
+    const t = state.clock.getElapsedTime();
+    if (shape.current) {
+      shape.current.rotation.x = Math.sin(t * 0.5) * 0.28;
+      shape.current.rotation.y = t * 0.5;
+    }
+    if (ringA.current) ringA.current.rotation.z = t * 0.4;
+    if (ringB.current) ringB.current.rotation.z = -t * 0.55;
+  });
+
   return (
-    <motion.div onClick={onToggle} style={{
-      width: 44, height: 24, borderRadius: 12, cursor: 'pointer', position: 'relative',
-      background: on ? 'var(--accent-primary)' : 'var(--border-color)',
-      transition: 'background 0.25s', flexShrink: 0,
-    }}>
-      <motion.div animate={{ x: on ? 22 : 2 }} transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-        style={{ position: 'absolute', top: 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 4px rgba(0,0,0,0.3)' }} />
-    </motion.div>
+    <group>
+      <ambientLight intensity={0.6} />
+      <directionalLight intensity={1.2} position={[2.8, 2.6, 2]} />
+      <pointLight intensity={0.8} color={accent} position={[-2.5, -1.2, 3]} />
+      <Float speed={1.2} rotationIntensity={0.6} floatIntensity={0.75}>
+        <mesh ref={shape}>
+          <icosahedronGeometry args={[1.05, 2]} />
+          <meshStandardMaterial
+            color={accent}
+            metalness={0.7}
+            roughness={0.16}
+            emissive={new THREE.Color(accent)}
+            emissiveIntensity={0.18}
+          />
+        </mesh>
+      </Float>
+      <mesh ref={ringA} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[1.5, 0.03, 14, 180]} />
+        <meshStandardMaterial color="#ffffff" transparent opacity={0.28} />
+      </mesh>
+      <mesh ref={ringB} rotation={[Math.PI / 2, 0.24, 0]}>
+        <torusGeometry args={[1.82, 0.012, 16, 220]} />
+        <meshStandardMaterial color={accent} transparent opacity={0.4} />
+      </mesh>
+    </group>
   );
 }
 
-function Row({ label, sub, children, icon: Icon }: { label: string; sub?: string; children: React.ReactNode; icon?: React.ElementType }) {
+function HeroHologram({ accent }: { accent: string }) {
+  const reduceMotion = useReducedMotion();
+  if (reduceMotion) return null;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 0', borderBottom: '1px solid var(--border-color)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        {Icon && <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={16} color="var(--text-muted)" /></div>}
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>{label}</div>
-          {sub && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{sub}</div>}
-        </div>
-      </div>
-      {children}
+    <div aria-hidden="true" style={{ position: 'absolute', right: -60, top: -80, width: 360, height: 360, pointerEvents: 'none', opacity: 0.88 }}>
+      <Canvas dpr={[1, 2]} camera={{ position: [0, 0, 4.2], fov: 42 }} gl={{ antialias: true, alpha: true }}>
+        <CoreShape accent={accent} />
+      </Canvas>
     </div>
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Toggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   return (
-    <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 20, padding: '20px 24px', marginBottom: 16 }}>
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 4 }}>{title.toUpperCase()}</div>
-      {children}
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      style={{
+        width: 54,
+        height: 30,
+        borderRadius: 999,
+        background: on ? 'var(--accent-primary)' : 'rgba(127,127,127,0.28)',
+        border: 'none',
+        cursor: 'pointer',
+        position: 'relative',
+        padding: 0,
+      }}
+    >
+      <motion.span
+        animate={{ x: on ? 26 : 3 }}
+        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+        style={{ position: 'absolute', top: 3, width: 24, height: 24, borderRadius: '50%', background: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,0.35)' }}
+      />
+    </button>
+  );
+}
+
+function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section style={{ marginBottom: 16, borderRadius: 20, border: '1px solid rgba(255,255,255,0.08)', background: 'linear-gradient(155deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015))', backdropFilter: 'blur(16px)', boxShadow: '0 14px 35px rgba(0,0,0,0.22)', overflow: 'hidden' }}>
+      <div style={{ padding: '14px 18px', fontSize: 11, fontWeight: 900, color: 'var(--text-muted)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>{title}</div>
+      <div style={{ padding: '0 18px 18px' }}>{children}</div>
+    </section>
+  );
+}
+
+function SettingRow({ icon: Icon, label, sub, children }: { icon: LucideIcon; label: string; sub?: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '13px 0', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.03)', display: 'grid', placeItems: 'center' }}>
+          <Icon size={18} color="var(--text-muted)" />
+        </div>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>{label}</div>
+          {sub && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{sub}</div>}
+        </div>
+      </div>
+      <div>{children}</div>
     </div>
   );
 }
@@ -67,280 +158,207 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 export default function SettingsModule() {
   const { theme, setTheme, user, logout, setActiveModule } = useAppStore();
   const [tab, setTab] = useState<SettingsTab>('appearance');
-  const [notifs, setNotifs] = useState({ push: true, sos: true, health: true, reminders: true, updates: false, sound: true });
-  const [privacy, setPrivacy] = useState({ shareData: false, analytics: true, locationAccess: true, biometric: false });
-  const [showPhone, setShowPhone] = useState(false);
+  const [preset, setPreset] = useState<PresetId>('balanced');
+  const [revealPhone, setRevealPhone] = useState(false);
+  const [notif, setNotif] = useState({ push: true, updates: false, reminders: true, sound: true });
+  const [privacy, setPrivacy] = useState({ analytics: true, shareData: false, location: true, biometric: false });
 
-  const toggleNotif = (k: keyof typeof notifs) => setNotifs(p => ({ ...p, [k]: !p[k] }));
-  const togglePrivacy = (k: keyof typeof privacy) => setPrivacy(p => ({ ...p, [k]: !p[k] }));
+  const accent = useMemo(() => {
+    if (theme === 'dark') return '#ffffff';
+    if (theme === 'pink') return '#9B2447';
+    if (theme === 'brown') return '#D4A574';
+    return '#6B4F3A';
+  }, [theme]);
 
-  const handleLogout = () => {
-    logout();
-    toast.success('Logged out successfully');
-    setActiveModule('about');
+  const profileScore = useMemo(() => {
+    const enabledNotif = Object.values(notif).filter(Boolean).length;
+    const enabledPrivacy = Object.values(privacy).filter(Boolean).length;
+    return Math.min(100, 46 + enabledNotif * 7 + enabledPrivacy * 5);
+  }, [notif, privacy]);
+
+  const privacyLevel = privacy.biometric && !privacy.shareData ? 'Strong' : privacy.shareData ? 'Moderate' : 'Balanced';
+  const maskedPhone = revealPhone ? user?.phone || '-' : `•••• ••• •${user?.phone?.slice(-3) || '•••'}`;
+
+  const applyPreset = (id: PresetId) => {
+    setPreset(id);
+    if (id === 'focus') {
+      setNotif({ push: true, updates: false, reminders: false, sound: false });
+      setPrivacy((p) => ({ ...p, analytics: false, shareData: false }));
+    } else if (id === 'immersive') {
+      setNotif({ push: true, updates: true, reminders: true, sound: true });
+      setPrivacy((p) => ({ ...p, analytics: true }));
+    } else {
+      setNotif({ push: true, updates: false, reminders: true, sound: true });
+    }
+    toast.success(`${id.toUpperCase()} preset active`);
   };
 
-  const handleExport = () => toast.success('Health data export started — check your email');
-  const handleDeleteAccount = () => toast.error('Please contact support to delete your account');
-
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', fontFamily: 'Outfit, sans-serif' }}>
-      {/* Header */}
-      <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} style={{ marginBottom: 28 }}>
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.18em', color: 'var(--accent-primary)', marginBottom: 4 }}>AMRIT SPARSH</div>
-        <h1 style={{ margin: 0, fontSize: 30, fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
-          Settings
-        </h1>
-        <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--text-muted)' }}>Manage your preferences and account</p>
-      </motion.div>
+    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '18px 12px 88px', fontFamily: 'Outfit, sans-serif' }}>
+      <div style={{ position: 'relative', borderRadius: 24, border: '1px solid rgba(255,255,255,0.1)', background: 'var(--bg-card)', boxShadow: '0 24px 55px rgba(0,0,0,0.24)', overflow: 'hidden', padding: 22, marginBottom: 18 }}>
+        <HeroHologram accent={accent} />
+        <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'radial-gradient(900px 420px at 15% 10%, rgba(255,255,255,0.1), transparent 60%), radial-gradient(700px 360px at 80% 40%, color-mix(in srgb, var(--accent-primary) 18%, transparent), transparent 60%)' }} />
+        <div style={{ position: 'relative' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 11, fontWeight: 900, color: 'var(--accent-primary)', letterSpacing: '0.16em', textTransform: 'uppercase' }}>
+            <Sparkles size={14} /> Settings Command Center
+          </div>
+          <h1 style={{ margin: '6px 0 0', fontSize: 42, lineHeight: 1.05, letterSpacing: '-0.04em', color: 'var(--text-primary)' }}>Experience Control</h1>
+          <p style={{ margin: '10px 0 0', maxWidth: 540, color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.55 }}>
+            A rebuilt settings experience with premium motion, interactive presets, and high-signal controls.
+          </p>
+        </div>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 24 }}>
+      <div style={{ marginBottom: 18, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+        {[
+          { label: 'Personalization', value: `${profileScore}%` },
+          { label: 'Privacy Level', value: privacyLevel },
+          { label: 'Theme Engine', value: THEMES.find((t) => t.id === theme)?.label || 'Custom' },
+          { label: 'Active Alerts', value: `${Object.values(notif).filter(Boolean).length}` },
+        ].map((kpi) => (
+          <motion.div key={kpi.label} whileHover={{ y: -2 }} style={{ borderRadius: 14, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)', padding: '12px 14px' }}>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{kpi.label}</div>
+            <div style={{ marginTop: 2, fontSize: 22, fontWeight: 900, color: 'var(--text-primary)' }}>{kpi.value}</div>
+          </motion.div>
+        ))}
+      </div>
 
-        {/* Sidebar Tabs */}
-        <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
-          style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 20, padding: 12, height: 'fit-content' }}>
-          {TABS.map((t, i) => {
-            const Icon = t.icon;
-            const active = tab === t.id;
+      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 16 }}>
+        <aside className="desktop-only" style={{ position: 'sticky', top: 24, height: 'fit-content', borderRadius: 18, border: '1px solid rgba(255,255,255,0.1)', background: 'var(--bg-card)', boxShadow: '0 12px 30px rgba(0,0,0,0.2)', padding: 12 }}>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 900, letterSpacing: '0.1em', textTransform: 'uppercase', margin: '4px 6px 10px' }}>Navigation</div>
+          {TABS.map((item) => {
+            const active = tab === item.id;
+            const Icon = item.icon;
             return (
-              <motion.button key={t.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}
-                whileHover={{ x: 3 }} whileTap={{ scale: 0.97 }}
-                onClick={() => setTab(t.id)}
-                style={{
-                  width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '11px 14px', borderRadius: 12, border: 'none', cursor: 'pointer',
-                  background: active ? 'var(--accent-surface)' : 'transparent',
-                  color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
-                  fontFamily: 'Outfit, sans-serif', fontSize: 13, fontWeight: active ? 700 : 500,
-                  marginBottom: 4, textAlign: 'left', transition: 'all 0.2s',
-                }}>
-                <Icon size={16} strokeWidth={active ? 2.5 : 2} />
-                {t.label}
-                {active && <ChevronRight size={14} style={{ marginLeft: 'auto' }} />}
+              <motion.button key={item.id} onClick={() => setTab(item.id)} whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }} style={{ width: '100%', border: 'none', borderRadius: 12, background: active ? 'var(--accent-surface)' : 'transparent', color: active ? 'var(--accent-primary)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 10, padding: '12px 12px', marginBottom: 8, fontWeight: active ? 800 : 600, fontFamily: 'Outfit, sans-serif', cursor: 'pointer', boxShadow: active ? 'inset 0 0 0 1px var(--accent-primary)' : 'none' }}>
+                <Icon size={17} />
+                {item.label}
+                {active && <ChevronRight size={15} style={{ marginLeft: 'auto' }} />}
               </motion.button>
             );
           })}
-        </motion.div>
+          <div style={{ marginTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 900, letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 8 }}>Quick Presets</div>
+            {([
+              { id: 'focus', label: 'Focus', hint: 'Quiet, minimal interruptions' },
+              { id: 'balanced', label: 'Balanced', hint: 'Smart defaults for daily use' },
+              { id: 'immersive', label: 'Immersive', hint: 'Full experience with motion' },
+            ] as { id: PresetId; label: string; hint: string }[]).map((p) => {
+              const active = preset === p.id;
+              return (
+                <button key={p.id} type="button" onClick={() => applyPreset(p.id)} style={{ width: '100%', marginBottom: 8, borderRadius: 12, border: active ? '1px solid var(--accent-primary)' : '1px solid rgba(255,255,255,0.1)', background: active ? 'rgba(255,255,255,0.05)' : 'transparent', color: active ? 'var(--text-primary)' : 'var(--text-muted)', padding: '10px 11px', textAlign: 'left', cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{p.label}</div>
+                  <div style={{ fontSize: 11, marginTop: 2 }}>{p.hint}</div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
 
-        {/* Content */}
-        <AnimatePresence mode="wait">
-          <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }}>
+        <main>
+          <AnimatePresence mode="wait">
+            <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+              {tab === 'appearance' && (
+                <>
+                  <SectionCard title="Theme Matrix">
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 10 }}>
+                      {THEMES.map((t) => {
+                        const active = t.id === theme;
+                        return (
+                          <motion.button key={t.id} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }} onClick={() => { setTheme(t.id); toast.success(`${t.label} enabled`); }} style={{ borderRadius: 14, border: active ? '1px solid var(--accent-primary)' : '1px solid rgba(255,255,255,0.1)', background: active ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.03)', padding: 12, cursor: 'pointer', textAlign: 'left', position: 'relative', overflow: 'hidden' }}>
+                            {active && <div style={{ position: 'absolute', right: 10, top: 10, width: 22, height: 22, borderRadius: 999, background: 'var(--accent-primary)', display: 'grid', placeItems: 'center' }}><Check size={13} color="#fff" /></div>}
+                            <div style={{ display: 'flex', marginBottom: 10 }}>
+                              {t.colors.map((c, i) => <span key={c} style={{ width: 23, height: 23, borderRadius: 999, background: c, border: '2px solid rgba(255,255,255,0.2)', marginLeft: i ? -7 : 0 }} />)}
+                            </div>
+                            <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)' }}>{t.label}</div>
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                  </SectionCard>
+                  <SectionCard title="Interface Dynamics">
+                    <SettingRow icon={Sparkles} label="Hologram Motion" sub="Adds depth and animation layers">
+                      <Toggle on={preset === 'immersive'} onToggle={() => applyPreset(preset === 'immersive' ? 'balanced' : 'immersive')} />
+                    </SettingRow>
+                    <SettingRow icon={Globe} label="Language" sub="Regional language preference">
+                      <select style={{ borderRadius: 10, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)', color: 'var(--text-primary)', padding: '8px 12px', fontFamily: 'Outfit, sans-serif' }} onChange={() => toast('Language change saved')}>
+                        <option>English (US)</option>
+                        <option>Hindi</option>
+                        <option>Marathi</option>
+                      </select>
+                    </SettingRow>
+                  </SectionCard>
+                </>
+              )}
 
-            {/* ── APPEARANCE ── */}
-            {tab === 'appearance' && (
-              <div>
-                <Card title="Theme">
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, marginTop: 12 }}>
-                    {THEMES.map(t => (
-                      <motion.button key={t.id} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                        onClick={() => { setTheme(t.id); toast.success(`${t.label} theme applied`); }}
-                        style={{
-                          border: theme === t.id ? '2px solid var(--accent-primary)' : '2px solid var(--border-color)',
-                          borderRadius: 16, padding: 14, cursor: 'pointer', background: 'var(--bg-secondary)',
-                          textAlign: 'left', position: 'relative', overflow: 'hidden',
-                        }}>
-                        <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-                          {t.colors.map((c, i) => (
-                            <div key={i} style={{ width: 20, height: 20, borderRadius: '50%', background: c, boxShadow: `0 2px 8px ${c}66` }} />
-                          ))}
-                        </div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>{t.label}</div>
-                        {theme === t.id && (
-                          <div style={{ position: 'absolute', top: 10, right: 10, width: 20, height: 20, borderRadius: '50%', background: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Check size={11} color="#fff" strokeWidth={3} />
-                          </div>
-                        )}
-                      </motion.button>
-                    ))}
-                  </div>
-                </Card>
-
-                <Card title="Display">
-                  <Row label="Dark Mode" sub="Use dark background to reduce eye strain" icon={Moon}>
-                    <Toggle on={theme !== 'light'} onToggle={() => setTheme(theme === 'light' ? 'dark' : 'light')} />
-                  </Row>
-                  <Row label="Compact View" sub="Show more content with smaller spacing" icon={Smartphone}>
-                    <Toggle on={false} onToggle={() => toast('Coming soon!')} />
-                  </Row>
-                  <Row label="Language" sub="App interface language" icon={Globe}>
-                    <select style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 8, padding: '6px 10px', color: 'var(--text-primary)', fontSize: 12, fontFamily: 'Outfit, sans-serif', cursor: 'pointer' }}
-                      onChange={() => toast('Multi-language support coming soon!')}>
-                      <option>English</option>
-                      <option>हिन्दी (Hindi)</option>
-                      <option>मराठी (Marathi)</option>
-                      <option>বাংলা (Bengali)</option>
-                    </select>
-                  </Row>
-                </Card>
-              </div>
-            )}
-
-            {/* ── ACCOUNT ── */}
-            {tab === 'account' && (
-              <div>
-                {user && (
-                  <Card title="Profile">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0 20px' }}>
-                      <div style={{ width: 60, height: 60, borderRadius: '50%', background: user.primaryColor || 'var(--gradient-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, fontWeight: 800, color: '#fff', flexShrink: 0 }}>
-                        {user.name?.charAt(0)?.toUpperCase() || 'U'}
-                      </div>
+              {tab === 'account' && (
+                <>
+                  <SectionCard title="Identity Profile">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 8 }}>
+                      <div style={{ width: 72, height: 72, borderRadius: 20, background: user?.primaryColor || 'var(--gradient-primary)', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 900, fontSize: 30 }}>{user?.name?.charAt(0)?.toUpperCase() || 'U'}</div>
                       <div>
-                        <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>{user.name || 'User'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--accent-primary)', fontWeight: 600, textTransform: 'capitalize' }}>{user.role?.replace('_', ' ') || 'Patient'}</div>
-                        {user.institute && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{user.institute}</div>}
+                        <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--text-primary)' }}>{user?.name || 'Premium User'}</div>
+                        <div style={{ color: 'var(--accent-primary)', fontWeight: 800, fontSize: 12, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{user?.role?.replace('_', ' ') || 'Verified member'}</div>
                       </div>
                     </div>
-                    <Row label="Phone Number" sub="Your registered mobile number" icon={Smartphone}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 600 }}>
-                          {showPhone ? (user.phone || '—') : '•••• ••' + (user.phone?.slice(-4) || '••••')}
-                        </span>
-                        <button onClick={() => setShowPhone(p => !p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
-                          {showPhone ? <EyeOff size={14} /> : <Eye size={14} />}
+                    <SettingRow icon={Smartphone} label="Secure Phone" sub="Encrypted contact channel">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.08em' }}>{maskedPhone}</span>
+                        <button type="button" onClick={() => setRevealPhone((p) => !p)} style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                          {revealPhone ? <EyeOff size={15} /> : <Eye size={15} />}
                         </button>
                       </div>
-                    </Row>
-                    {user.abhaId && <Row label="ABHA ID" sub="Ayushman Bharat Health Account" icon={Heart}>
-                      <span style={{ fontSize: 12, color: 'var(--accent-primary)', fontWeight: 700 }}>{user.abhaId}</span>
-                    </Row>}
-                    {user.bloodGroup && <Row label="Blood Group" sub="Registered blood type" icon={Heart}>
-                      <span style={{ fontSize: 14, fontWeight: 800, color: '#ef4444' }}>{user.bloodGroup}</span>
-                    </Row>}
-                    <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                      onClick={() => { setActiveModule('health'); toast('Redirecting to My Health…'); }}
-                      style={{ width: '100%', marginTop: 16, padding: '12px', borderRadius: 12, border: 'none', background: 'var(--gradient-primary)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                      Edit Profile →
-                    </motion.button>
-                  </Card>
-                )}
+                    </SettingRow>
+                  </SectionCard>
+                  <SectionCard title="Session Security">
+                    <SettingRow icon={LogOut} label="Log Out" sub="Sign out of this device">
+                      <button type="button" onClick={() => { logout(); toast.success('Logged out'); setActiveModule('about'); }} style={{ borderRadius: 10, border: '1px solid rgba(239,68,68,0.5)', background: 'transparent', color: '#ef4444', padding: '8px 12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>Logout</button>
+                    </SettingRow>
+                  </SectionCard>
+                </>
+              )}
 
-                <Card title="Session">
-                  <Row label="Sign Out" sub="Log out from your account" icon={LogOut}>
-                    <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }}
-                      onClick={handleLogout}
-                      style={{ padding: '8px 18px', borderRadius: 10, border: '1px solid #ef4444', background: 'transparent', color: '#ef4444', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                      Sign Out
-                    </motion.button>
-                  </Row>
-                </Card>
-              </div>
-            )}
+              {tab === 'notifications' && (
+                <SectionCard title="Alert Channels">
+                  <SettingRow icon={Bell} label="Push Notifications" sub="Critical and system alerts"><Toggle on={notif.push} onToggle={() => setNotif((n) => ({ ...n, push: !n.push }))} /></SettingRow>
+                  <SettingRow icon={Sparkles} label="Feature Updates" sub="Product and capabilities updates"><Toggle on={notif.updates} onToggle={() => setNotif((n) => ({ ...n, updates: !n.updates }))} /></SettingRow>
+                  <SettingRow icon={Info} label="Health Reminders" sub="Hydration, medication, routine cues"><Toggle on={notif.reminders} onToggle={() => setNotif((n) => ({ ...n, reminders: !n.reminders }))} /></SettingRow>
+                  <SettingRow icon={notif.sound ? Volume2 : VolumeX} label="Sound Alerts" sub="Audio feedback for notifications"><Toggle on={notif.sound} onToggle={() => setNotif((n) => ({ ...n, sound: !n.sound }))} /></SettingRow>
+                </SectionCard>
+              )}
 
-            {/* ── NOTIFICATIONS ── */}
-            {tab === 'notifications' && (
-              <div>
-                <Card title="Alerts">
-                  <Row label="Push Notifications" sub="Receive alerts on your device" icon={Bell}>
-                    <Toggle on={notifs.push} onToggle={() => toggleNotif('push')} />
-                  </Row>
-                  <Row label="Emergency SOS Alerts" sub="Critical alerts — always recommended" icon={Bell}>
-                    <Toggle on={notifs.sos} onToggle={() => { toggleNotif('sos'); if (notifs.sos) toast.error('SOS alerts disabled — not recommended!'); }} />
-                  </Row>
-                  <Row label="Health Reminders" sub="Medication, appointments, checkups" icon={Heart}>
-                    <Toggle on={notifs.health} onToggle={() => toggleNotif('health')} />
-                  </Row>
-                  <Row label="Daily Reminders" sub="Water intake, exercise, vitals logging" icon={Bell}>
-                    <Toggle on={notifs.reminders} onToggle={() => toggleNotif('reminders')} />
-                  </Row>
-                  <Row label="Platform Updates" sub="New features and announcements" icon={Sparkles}>
-                    <Toggle on={notifs.updates} onToggle={() => toggleNotif('updates')} />
-                  </Row>
-                </Card>
-                <Card title="Sound">
-                  <Row label="Notification Sound" sub="Play audio for incoming alerts" icon={notifs.sound ? Volume2 : VolumeX}>
-                    <Toggle on={notifs.sound} onToggle={() => toggleNotif('sound')} />
-                  </Row>
-                </Card>
-              </div>
-            )}
+              {tab === 'privacy' && (
+                <>
+                  <SectionCard title="Data Protection">
+                    <SettingRow icon={Shield} label="Analytics" sub="Improve product quality with usage data"><Toggle on={privacy.analytics} onToggle={() => setPrivacy((p) => ({ ...p, analytics: !p.analytics }))} /></SettingRow>
+                    <SettingRow icon={Lock} label="Biometric Auth" sub="Fingerprint and face unlock"><Toggle on={privacy.biometric} onToggle={() => setPrivacy((p) => ({ ...p, biometric: !p.biometric }))} /></SettingRow>
+                    <SettingRow icon={Globe} label="Location Access" sub="Needed for emergency routing"><Toggle on={privacy.location} onToggle={() => setPrivacy((p) => ({ ...p, location: !p.location }))} /></SettingRow>
+                    <SettingRow icon={Info} label="Anonymous Research Data" sub="Contribute data for public health models"><Toggle on={privacy.shareData} onToggle={() => setPrivacy((p) => ({ ...p, shareData: !p.shareData }))} /></SettingRow>
+                  </SectionCard>
+                  <SectionCard title="Ownership Actions">
+                    <SettingRow icon={Download} label="Export Data" sub="Download your profile and health archive"><button type="button" onClick={() => toast.success('Export started')} style={{ borderRadius: 10, border: '1px solid var(--accent-primary)', background: 'transparent', color: 'var(--accent-primary)', padding: '8px 12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>Export</button></SettingRow>
+                    <SettingRow icon={Trash2} label="Delete Account" sub="Permanent account deletion"><button type="button" onClick={() => toast.error('Contact support to proceed')} style={{ borderRadius: 10, border: '1px solid rgba(239,68,68,0.55)', background: 'transparent', color: '#ef4444', padding: '8px 12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>Delete</button></SettingRow>
+                  </SectionCard>
+                </>
+              )}
 
-            {/* ── PRIVACY ── */}
-            {tab === 'privacy' && (
-              <div>
-                <Card title="Data Sharing">
-                  <Row label="Share Health Data" sub="Allow anonymized data for research" icon={Database}>
-                    <Toggle on={privacy.shareData} onToggle={() => togglePrivacy('shareData')} />
-                  </Row>
-                  <Row label="Usage Analytics" sub="Help us improve the platform" icon={Globe}>
-                    <Toggle on={privacy.analytics} onToggle={() => togglePrivacy('analytics')} />
-                  </Row>
-                  <Row label="Location Access" sub="Required for Emergency SOS & nearby doctors" icon={Wifi}>
-                    <Toggle on={privacy.locationAccess} onToggle={() => togglePrivacy('locationAccess')} />
-                  </Row>
-                  <Row label="Biometric Login" sub="Use fingerprint or Face ID" icon={Lock}>
-                    <Toggle on={privacy.biometric} onToggle={() => { togglePrivacy('biometric'); toast('Biometric setup coming soon!'); }} />
-                  </Row>
-                </Card>
-                <Card title="Your Data">
-                  <Row label="Export Health Data" sub="Download a copy of all your records" icon={Download}>
-                    <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={handleExport}
-                      style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                      Export
-                    </motion.button>
-                  </Row>
-                  <Row label="Delete Account" sub="Permanently remove your data" icon={Trash2}>
-                    <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={handleDeleteAccount}
-                      style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid #ef4444', background: 'transparent', color: '#ef4444', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                      Delete
-                    </motion.button>
-                  </Row>
-                </Card>
-                <Card title="Security">
-                  <div style={{ padding: '10px 0', display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(16,185,129,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Shield size={18} color="#10b981" />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>End-to-End Encrypted</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>All health records are encrypted and ABHA compliant. Only you control access.</div>
-                    </div>
+              {tab === 'about' && (
+                <SectionCard title="System Build">
+                  <div style={{ display: 'grid', gap: 9 }}>
+                    {[{ k: 'Version', v: 'Nexus v3.0' }, { k: 'Stack', v: 'Next.js 16 + React 19 + WebGL' }, { k: 'Security', v: 'ABHA-ready compliance' }, { k: 'Status', v: 'Operational' }].map((row) => (
+                      <div key={row.k} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                        <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{row.k}</span>
+                        <span style={{ color: 'var(--text-muted)', fontWeight: 700 }}>{row.v}</span>
+                      </div>
+                    ))}
                   </div>
-                </Card>
-              </div>
-            )}
-
-            {/* ── ABOUT ── */}
-            {tab === 'about' && (
-              <div>
-                <Card title="Platform">
-                  <div style={{ textAlign: 'center', padding: '20px 0 16px' }}>
-                    <div style={{ width: 72, height: 72, borderRadius: 22, background: 'var(--gradient-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px', boxShadow: '0 8px 32px var(--accent-glow)' }}>
-                      <Heart size={32} color="#fff" />
-                    </div>
-                    <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--text-primary)' }}>Amrit Sparsh</div>
-                    <div style={{ fontSize: 12, color: 'var(--accent-primary)', fontWeight: 600, marginTop: 4 }}>AI Healthcare Platform</div>
-                    <div style={{ display: 'inline-block', marginTop: 10, padding: '4px 14px', borderRadius: 999, background: 'linear-gradient(135deg,#7c3aed22,#06b6d422)', border: '1px solid var(--accent-primary)', fontSize: 11, fontWeight: 700, color: 'var(--accent-primary)' }}>
-                      🏆 SIH 2025 Finalist
-                    </div>
-                  </div>
-                  {[
-                    { label: 'Version',     value: 'v1.0.0' },
-                    { label: 'Build',       value: 'April 2025' },
-                    { label: 'Tech Stack',  value: 'Next.js 16 · Firebase · AI' },
-                    { label: 'Compliance',  value: 'ABHA · HIPAA-inspired' },
-                  ].map(item => (
-                    <Row key={item.label} label={item.label} icon={Info}>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>{item.value}</span>
-                    </Row>
-                  ))}
-                </Card>
-                <Card title="Legal">
-                  {['Privacy Policy', 'Terms of Service', 'ABHA Compliance', 'Open Source Licenses'].map(item => (
-                    <motion.button key={item} whileHover={{ x: 4 }} onClick={() => toast(`Opening ${item}…`)}
-                      style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '13px 0', borderBottom: '1px solid var(--border-color)', background: 'none', border: 'none', borderBottom: '1px solid var(--border-color)', cursor: 'pointer', color: 'var(--text-primary)', fontSize: 14, fontWeight: 500, fontFamily: 'Outfit, sans-serif' }}>
-                      {item} <ChevronRight size={15} color="var(--text-muted)" />
-                    </motion.button>
-                  ))}
-                </Card>
-                <div style={{ textAlign: 'center', padding: '8px 0', fontSize: 11, color: 'var(--text-muted)', opacity: 0.6 }}>
-                  Made with ❤️ for every Indian · Amrit Sparsh © 2025
-                </div>
-              </div>
-            )}
-
-          </motion.div>
-        </AnimatePresence>
+                </SectionCard>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
       </div>
     </div>
   );
 }
+

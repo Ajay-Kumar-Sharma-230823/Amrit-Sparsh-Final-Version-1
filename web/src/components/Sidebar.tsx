@@ -4,21 +4,26 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '@/store/appStore';
 import {
-  Info, LayoutDashboard, Heart, Shield, MapPin, AlertTriangle,
-  CreditCard, Users, Settings, PanelLeftClose, Activity, Stethoscope, Brain,
+  Info, LayoutDashboard, Heart, Activity, Shield, MapPin, AlertTriangle,
+  CreditCard, Users, Settings, PanelLeftClose, Stethoscope, Brain, BrainCircuit,
+  Landmark, CalendarHeart,
 } from 'lucide-react';
 
 export const navItems = [
   { id: 'about', label: 'About Us', icon: Info },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'health', label: 'My Health', icon: Heart },
-  { id: 'explain', label: 'Explain Amrit Sparsh', icon: Brain, isNew: true, isPremium: true },
+  { id: 'student-healthcare', label: 'Student Healthcare', icon: BrainCircuit },
+  { id: 'physical-activity', label: 'Physical Activity', icon: Activity },
+  { id: 'emergency', label: 'Emergency SOS', icon: AlertTriangle, badge: 'SOS' },
   { id: 'mdr', label: 'MDR Command', icon: Shield },
   { id: 'mahakumbh', label: 'MahaKumbh Version', icon: MapPin },
-  { id: 'emergency', label: 'Emergency SOS', icon: AlertTriangle },
   { id: 'medical', label: 'Medical Services', icon: Stethoscope },
+  { id: 'period-care', label: 'Period Care & Wellness', icon: CalendarHeart },
   { id: 'abha', label: 'ABHA', icon: CreditCard },
   { id: 'asha', label: 'ASHA', icon: Users },
+  { id: 'schemes', label: 'Schemes', icon: Landmark },
+  { id: 'explain', label: 'Explain Amrit Sparsh', icon: Brain, badge: 'NEW' },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -30,7 +35,7 @@ export default function Sidebar() {
       animate={{ width: sidebarCollapsed ? 72 : 264 }}
       transition={{ type: 'spring', damping: 22, stiffness: 200 }}
       style={{
-        background: 'var(--sidebar-bg)',
+        background: 'linear-gradient(180deg, color-mix(in srgb, var(--sidebar-bg) 92%, white 8%) 0%, var(--sidebar-bg) 100%)',
         height: '100vh',
         position: 'fixed',
         left: 0, top: 0,
@@ -39,11 +44,12 @@ export default function Sidebar() {
         zIndex: 100,
         overflow: 'hidden',
         borderRight: '1px solid var(--border-color)',
+        boxShadow: '18px 0 46px rgba(15, 23, 42, 0.08)',
       }}
     >
-      {/* ── Header: Logo + Collapse Button ── */}
+      {/* ── Header: Text Brand + Collapse Button ── */}
       <div style={{
-        padding: '16px 12px',
+        padding: '14px 12px',
         borderBottom: '1px solid var(--border-color)',
         display: 'flex',
         alignItems: 'center',
@@ -51,17 +57,7 @@ export default function Sidebar() {
         justifyContent: sidebarCollapsed ? 'center' : 'space-between',
         minHeight: 68,
       }}>
-        {/* Logo group */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, overflow: 'hidden', flex: 1 }}>
-          <div style={{
-            width: 38, height: 38, borderRadius: 11, flexShrink: 0,
-            background: 'var(--gradient-primary)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: 'var(--shadow-sm)',
-          }}>
-            <Activity color="white" size={19} />
-          </div>
-
+        <div style={{ display: 'flex', alignItems: 'center', overflow: 'hidden', flex: 1 }}>
           <AnimatePresence>
             {!sidebarCollapsed && (
               <motion.div
@@ -73,17 +69,14 @@ export default function Sidebar() {
               >
                 <div style={{
                   fontFamily: 'Outfit, sans-serif',
-                  fontWeight: 800, fontSize: 14.5, letterSpacing: '-0.01em',
-                  color: 'var(--text-primary)', lineHeight: 1.1, whiteSpace: 'nowrap',
+                  fontWeight: 800,
+                  fontSize: 22,
+                  letterSpacing: '-0.02em',
+                  color: 'var(--text-primary)',
+                  lineHeight: 1.1,
+                  whiteSpace: 'nowrap',
                 }}>
                   Amrit Sparsh
-                </div>
-                <div style={{
-                  fontSize: 9.5, color: 'var(--text-muted)',
-                  letterSpacing: '0.08em', marginTop: 2,
-                  textTransform: 'uppercase', whiteSpace: 'nowrap',
-                }}>
-                  AI Healthcare Platform
                 </div>
               </motion.div>
             )}
@@ -119,9 +112,9 @@ export default function Sidebar() {
 
       {/* ── Nav Items ── */}
       <nav style={{
-        flex: 1, padding: '16px 12px',
+        flex: 1, padding: '14px 10px',
         overflowY: 'auto',
-        display: 'flex', flexDirection: 'column', gap: 6,
+        display: 'flex', flexDirection: 'column', gap: 5,
       }}>
         {navItems.map((item, index) => {
           const Icon = item.icon;
@@ -138,10 +131,37 @@ export default function Sidebar() {
                 whileHover={{ scale: sidebarCollapsed ? 1.05 : 1.02, x: sidebarCollapsed ? 0 : 4 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setActiveModule(item.id)}
-                className={`nav-box ${isActive ? 'active' : ''}`}
-                style={{ justifyContent: sidebarCollapsed ? 'center' : 'flex-start' }}
+                className={`nav-box ${isActive ? 'active' : ''} ${item.id === 'student-healthcare' ? 'student-health-nav' : ''} ${item.id === 'schemes' ? 'schemes-nav' : ''} ${item.id === 'period-care' ? 'period-care-nav' : ''}`}
+                style={{
+                  justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                  minHeight: 42,
+                  padding: sidebarCollapsed ? '11px 0' : '10px 12px',
+                  borderRadius: 12,
+                  gap: 11,
+                  borderColor: isActive ? 'color-mix(in srgb, var(--accent-primary) 32%, transparent)' : 'transparent',
+                  background: isActive
+                    ? 'linear-gradient(135deg, color-mix(in srgb, var(--accent-primary) 14%, transparent), color-mix(in srgb, var(--bg-card) 84%, transparent))'
+                    : 'transparent',
+                  boxShadow: isActive ? '0 10px 24px rgba(15, 23, 42, 0.10)' : 'none',
+                }}
               >
-                <Icon size={18} style={{ flexShrink: 0 }} strokeWidth={isActive ? 2.5 : 2} />
+                <motion.span
+                  animate={isActive && (item.id === 'student-healthcare' || item.id === 'schemes') ? { scale: 1.06 } : { scale: 1 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  style={{
+                    display: 'flex',
+                    flexShrink: 0,
+                    width: 28,
+                    height: 28,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 10,
+                    background: isActive ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)' : 'color-mix(in srgb, var(--bg-card) 58%, transparent)',
+                    color: isActive ? 'var(--accent-primary)' : 'inherit',
+                  }}
+                >
+                  <Icon size={18} strokeWidth={isActive ? 2.5 : 2} />
+                </motion.span>
 
                 <AnimatePresence>
                   {!sidebarCollapsed && (
@@ -151,7 +171,8 @@ export default function Sidebar() {
                       exit={{ opacity: 0, width: 0 }}
                       style={{
                         overflow: 'hidden', whiteSpace: 'nowrap',
-                        fontSize: 14, fontWeight: isActive ? 600 : 500,
+                        fontSize: 13.5, fontWeight: isActive ? 700 : 550,
+                        letterSpacing: '0',
                       }}
                     >
                       {item.label}
@@ -159,44 +180,30 @@ export default function Sidebar() {
                   )}
                 </AnimatePresence>
 
-                {/* SOS Badge */}
-                {item.id === 'emergency' && !sidebarCollapsed && (
-                  <span style={{
-                    marginLeft: 'auto', background: 'var(--color-danger)',
-                    color: '#fff', borderRadius: 999, padding: '1px 7px',
-                    fontSize: 9, fontWeight: 800,
-                  }}>
-                    SOS
-                  </span>
-                )}
-
-                {/* NEW + AI Badge for Self Explanation */}
-                {item.id === 'explain' && !sidebarCollapsed && (
-                  <motion.div
+                {item.badge && !sidebarCollapsed && (
+                  <motion.span
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 300, damping: 15 }}
                     style={{
-                      marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center',
+                      marginLeft: 'auto',
+                      background: item.badge === 'SOS'
+                        ? 'linear-gradient(135deg, #ef4444, #b91c1c)'
+                        : 'linear-gradient(135deg, #10b981, #06b6d4)',
+                      color: '#fff',
+                      borderRadius: 999,
+                      padding: '2px 7px',
+                      fontSize: 8,
+                      fontWeight: 900,
+                      letterSpacing: '0.05em',
+                      lineHeight: 1.4,
+                      boxShadow: item.badge === 'SOS'
+                        ? '0 6px 14px rgba(239, 68, 68, 0.24)'
+                        : '0 6px 14px rgba(16, 185, 129, 0.20)',
                     }}
                   >
-                    <span style={{
-                      background: 'linear-gradient(135deg, #7c3aed, #ec4899)',
-                      color: '#fff', borderRadius: 999, padding: '2px 8px',
-                      fontSize: 8, fontWeight: 900, textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                    }}>
-                      AI
-                    </span>
-                    <span style={{
-                      background: 'linear-gradient(135deg, #10b981, #06b6d4)',
-                      color: '#fff', borderRadius: 999, padding: '2px 8px',
-                      fontSize: 8, fontWeight: 900, textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                    }}>
-                      NEW
-                    </span>
-                  </motion.div>
+                    {item.badge}
+                  </motion.span>
                 )}
               </motion.button>
             </motion.div>

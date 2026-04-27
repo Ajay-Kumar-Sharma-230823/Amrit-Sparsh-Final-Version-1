@@ -6,6 +6,7 @@ export interface EmergencyContact {
   relation: string;
   phone: string;
   whatsapp: string;
+  email?: string;
   notified?: boolean;
 }
 
@@ -111,9 +112,7 @@ export const STATIC_MEDICAL_PROFILE: MedicalProfile = {
     { name: 'Lipid Profile', date: '01 Mar 2024', type: 'Pathology', status: 'Normal' },
   ],
   emergencyContacts: [
-    { id: 'ec1', name: 'Ravi Sharma', relation: 'Father', phone: '7000819978', whatsapp: '7000819978' },
-    { id: 'ec2', name: 'Sunita Sharma', relation: 'Mother', phone: '9876522222', whatsapp: '9876522222' },
-    { id: 'ec3', name: 'Arjun Sharma', relation: 'Brother', phone: '9876533333', whatsapp: '9876533333' },
+    { id: 'father', name: 'Father', relation: 'Father', phone: '9685813132', whatsapp: '9685813132' },
   ],
 };
 

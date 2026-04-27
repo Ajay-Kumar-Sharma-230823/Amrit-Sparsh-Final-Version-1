@@ -9,6 +9,7 @@ import {
   Download, Eye, Smartphone, Moon, Zap, AlertTriangle,
   CheckCircle, Star, ArrowUpRight,
 } from 'lucide-react';
+import QRCode from 'react-qr-code';
 import {
   AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis,
   CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
@@ -58,6 +59,8 @@ const upcoming = [
     hospitalContact: '+91 771 234 5678',
     mapsUrl: 'https://maps.google.com/?q=Amrit+Sparsh+Heart+Care+Centre+Raipur',
     note: 'Bring previous ECG and BP log report.',
+    priority: 'High',
+    suggestion: 'Next checkup in 2 days',
   },
   {
     label: 'Amlodipine 5mg', sub: 'Daily Medication', time: 'Today, 2:00 PM',
@@ -70,6 +73,8 @@ const upcoming = [
     hospitalContact: '+91 771 234 0001',
     mapsUrl: 'https://maps.google.com/?q=Amrit+Sparsh+Pharmacy+Raipur',
     note: 'Refill for 30 days. Carry prescription.',
+    priority: 'Medium',
+    suggestion: 'You missed 2 doses this week',
   },
   {
     label: 'Annual Body Checkup', sub: 'Full Screening Panel', time: 'Apr 15, 9:00 AM',
@@ -82,6 +87,8 @@ const upcoming = [
     hospitalContact: '+91 771 234 0002',
     mapsUrl: 'https://maps.google.com/?q=Amrit+Sparsh+Diagnostic+Centre+Raipur',
     note: 'Fasting for 10 hours required. Carry ID proof.',
+    priority: 'Low',
+    suggestion: 'Keep hydration level high today',
   },
   {
     label: 'Blood Test — CBC', sub: 'Pathology Lab, Block B', time: 'Apr 18, 7:30 AM',
@@ -94,6 +101,8 @@ const upcoming = [
     hospitalContact: '+91 771 234 0003',
     mapsUrl: 'https://maps.google.com/?q=Amrit+Sparsh+Pathology+Lab+Raipur',
     note: 'Fasting required. Bring previous CBC report if available.',
+    priority: 'Medium',
+    suggestion: 'Upload last report before visit',
   },
 ];
 
@@ -155,33 +164,47 @@ const DASH_CSS = `
 }
 `;
 
-/* ═══════════════ QR CODE ═══════════════ */
-function QRCode({ size = 96, light = 'rgba(255,255,255,0.9)', dark = 'transparent' }: { size?: number; light?: string; dark?: string }) {
-  const cell = size / 13;
-  const pattern = [
-    [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1], [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0],
-    [1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1], [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0],
-    [1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1], [1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1],
-    [1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0],
-    [1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1], [0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1],
-    [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0], [0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1],
-    [1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1],
-  ];
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      {pattern.map((row, r) => row.map((v, c) =>
-        <rect key={`${r}-${c}`} x={c * cell + 0.5} y={r * cell + 0.5} width={cell - 1} height={cell - 1} rx={1.5}
-          fill={v ? light : dark} />
-      ))}
-    </svg>
-  );
+const getInitials = (name?: string) => {
+  if (!name) return 'AJ';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase() || 'AJ';
 }
 
 /* ═══════════════ 3D IDENTITY CARD ═══════════════ */
 function IdentityCard({ user }: { user: User | null | undefined }) {
   const [flipped, setFlipped] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const [qrToken, setQrToken] = useState('');
+  const [uid, setUid] = useState<string>(() => user?.id || 'user');
+  useEffect(() => {
+    if (user?.id) { setUid(user.id); return; }
+    setUid((prev) => (prev && prev !== 'user' ? prev : `user-${String(Date.now()).slice(-8).toUpperCase()}`));
+  }, [user?.id]);
+  const secureUrl = useMemo(() => {
+    if (!qrToken) return '';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/health-record/${uid}?token=${encodeURIComponent(qrToken)}`;
+  }, [qrToken, uid]);
 
-  const uid = useMemo(() => `AS-${String(Date.now()).slice(-8).toUpperCase()}`, []);
+  useEffect(() => {
+    let active = true;
+    const createToken = async () => {
+      try {
+        const res = await fetch('/api/health-record-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: uid }),
+        });
+        const json = await res.json();
+        if (active && json.success) setQrToken(json.token);
+      } catch {
+        if (active) setQrToken('');
+      }
+    };
+    void createToken();
+    return () => { active = false; };
+  }, [uid]);
 
   // ── Card inner styles (pure CSS flip, zero mouse tracking) ──
   const cardInnerStyle: React.CSSProperties = {
@@ -232,15 +255,17 @@ function IdentityCard({ user }: { user: User | null | undefined }) {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Wifi size={15} color="rgba(255,255,255,0.6)" />
-                <div style={{ width: 52, height: 52, borderRadius: '50%', border: '2.5px solid rgba(255,255,255,0.45)', overflow: 'hidden', boxShadow: '0 6px 20px rgba(0,0,0,0.5), 0 0 16px rgba(147,51,234,0.5)' }}>
-                  <img src="/founder.jpeg" alt={user?.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    onError={e => {
-                      const t = e.target as HTMLImageElement;
-                      t.style.display = 'none';
-                      t.parentElement!.style.background = user?.primaryColor || '#6D28D9';
-                      t.parentElement!.innerHTML = `<div style='width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#fff'>${(user?.name || 'A').charAt(0)}</div>`;
-                    }}
-                  />
+                <div style={{ width: 80, height: 80, borderRadius: '50%', border: '2.5px solid rgba(255,255,255,0.45)', overflow: 'hidden', boxShadow: '0 6px 20px rgba(0,0,0,0.5), 0 0 16px rgba(147,51,234,0.5)', background: user?.primaryColor || '#6D28D9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {!imageError ? (
+                    <img
+                      src="/founder.jpeg"
+                      alt={user?.name || 'User'}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
+                      onError={() => setImageError(true)}
+                    />
+                  ) : (
+                    <span style={{ fontSize: 22, fontWeight: 800, color: '#fff' }}>{getInitials(user?.name)}</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -282,6 +307,20 @@ function IdentityCard({ user }: { user: User | null | undefined }) {
               </div>
             </div>
 
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, position: 'relative', zIndex: 2 }}>
+              {[
+                { k: 'Name', v: user?.name || 'Ajay Kumar Sharma' },
+                { k: 'Blood', v: user?.bloodGroup || 'O+' },
+                { k: 'ABHA', v: user?.abhaId || 'Not linked' },
+                { k: 'ID', v: uid },
+              ].map((item) => (
+                <div key={item.k} style={{ border: '1px solid rgba(255,255,255,0.18)', borderRadius: 8, padding: '4px 6px', background: 'rgba(255,255,255,0.08)' }}>
+                  <div style={{ fontSize: 7, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase' }}>{item.k}</div>
+                  <div style={{ fontSize: 9, color: 'white', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.v}</div>
+                </div>
+              ))}
+            </div>
+
             {/* Hint */}
             <div style={{ position: 'absolute', bottom: 6, left: '50%', transform: 'translateX(-50%)', fontSize: 7, color: 'rgba(255,255,255,0.2)', whiteSpace: 'nowrap', zIndex: 2 }}>
               Click to flip for QR
@@ -303,8 +342,8 @@ function IdentityCard({ user }: { user: User | null | undefined }) {
               <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.14em', textTransform: 'uppercase', marginTop: 24 }}>
                 Scan to Share Health Profile
               </div>
-              <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: 12, border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(12px)', boxShadow: '0 8px 32px rgba(0,0,0,0.4)' }}>
-                <QRCode size={90} />
+              <div style={{ background: '#fff', borderRadius: 16, padding: 12, border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(12px)', boxShadow: '0 8px 32px rgba(0,0,0,0.4)' }}>
+                <QRCode value={secureUrl || 'pending'} size={90} />
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: 13, fontWeight: 800, color: 'white', letterSpacing: '0.2em', fontFamily: 'monospace' }}>{uid}</div>
@@ -326,7 +365,9 @@ function HealthGaugeCard({ score }: { score: number }) {
   const [displayScore, setDisplayScore] = useState(score);
 
   useEffect(() => {
-    const t = setTimeout(() => setAnim(score), 600);
+    setAnim(0);
+    setDisplayScore(score);
+    const t = setTimeout(() => setAnim(score), 160);
     return () => clearTimeout(t);
   }, [score]);
 
@@ -335,18 +376,17 @@ function HealthGaugeCard({ score }: { score: number }) {
     setRefreshing(true);
     setAnim(0);
     setTimeout(() => {
-      const jitter = Math.floor(Math.random() * 5) - 2;
-      setDisplayScore(Math.max(0, Math.min(100, score + jitter)));
-      setAnim(Math.max(0, Math.min(100, score + jitter)));
+      setDisplayScore(score);
+      setAnim(score);
       setRefreshing(false);
     }, 900);
   };
 
   // Gauge SVG constants — larger viewBox so score text never clips
   const W = 260, H = 160, CX = 130, CY = 140, R = 100;
-  const label = displayScore < 40 ? 'Poor' : displayScore < 60 ? 'Fair' : displayScore < 80 ? 'Good' : 'Excellent';
-  const color = displayScore < 40 ? '#ef4444' : displayScore < 60 ? '#f59e0b' : displayScore < 80 ? '#10b981' : '#3b82f6';
-  const bgColor = displayScore < 40 ? 'rgba(239,68,68,0.08)' : displayScore < 60 ? 'rgba(245,158,11,0.08)' : displayScore < 80 ? 'rgba(16,185,129,0.08)' : 'rgba(59,130,246,0.08)';
+  const label = displayScore >= 85 ? 'Excellent' : displayScore >= 70 ? 'Good' : displayScore >= 50 ? 'Moderate' : 'Risk';
+  const color = displayScore >= 85 ? '#3b82f6' : displayScore >= 70 ? '#10b981' : displayScore >= 50 ? '#f59e0b' : '#ef4444';
+  const bgColor = displayScore >= 85 ? 'rgba(59,130,246,0.08)' : displayScore >= 70 ? 'rgba(16,185,129,0.08)' : displayScore >= 50 ? 'rgba(245,158,11,0.08)' : 'rgba(239,68,68,0.08)';
 
   return (
     <div style={{ padding: '28px 24px', display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between', gap: 18, boxSizing: 'border-box' }}>
@@ -354,7 +394,7 @@ function HealthGaugeCard({ score }: { score: number }) {
       {/* Header row */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ width: 9, height: 9, borderRadius: '50%', background: color, boxShadow: `0 0 10px ${color}` }} />
-        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.12em', textTransform: 'uppercase', flex: 1 }}>Health Score</div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.12em', textTransform: 'uppercase', flex: 1 }}>AI Health Status</div>
         <div style={{ fontSize: 10, fontWeight: 600, color: color, background: bgColor, padding: '3px 10px', borderRadius: 20, border: `1px solid ${color}30`, marginRight: 6 }}>{label}</div>
         {/* Refresh button */}
         <motion.button
@@ -431,7 +471,7 @@ function HealthGaugeCard({ score }: { score: number }) {
               transition={{ duration: 1.8, ease: 'easeOut' }}
             >
               <line x1={CX} y1={CY + 6} x2={CX} y2={CY - R + 18} stroke={color} strokeWidth={4} strokeLinecap="round" />
-              <circle cx={CX} cy={CY} r={10} fill={color} filter="url(#gaugeGlow)" />
+              <motion.circle cx={CX} cy={CY} r={10} fill={color} filter="url(#gaugeGlow)" animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 1.2, repeat: Infinity }} />
               <circle cx={CX} cy={CY} r={4} fill="white" />
             </motion.g>
 
@@ -479,8 +519,8 @@ function HealthGaugeCard({ score }: { score: number }) {
       }}>
         <span style={{ fontSize: 13, flexShrink: 0, marginTop: 1 }}>⚠️</span>
         <div style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-          Minor BP concern detected.{' '}
-          <span style={{ color: '#f59e0b', fontWeight: 600 }}>Consider a cardiology consult.</span>
+          Sleep low -&gt; affecting score.{' '}
+          <span style={{ color: '#f59e0b', fontWeight: 600 }}>Target 7-8h tonight for better recovery.</span>
         </div>
       </div>
     </div>
@@ -490,10 +530,19 @@ function HealthGaugeCard({ score }: { score: number }) {
 /* ═══════════════ METRIC CARD ═══════════════ */
 function MetricCard({ m }: { m: typeof metricRows[0][0] }) {
   const [hovered, setHovered] = useState(false);
+  const metricRouteMap: Record<string, string> = {
+    hr: 'heart-rate',
+    sleep: 'sleep',
+    spo2: 'blood-oxygen',
+    bp: 'blood-pressure',
+    weight: 'weight',
+    temp: 'temperature',
+  };
   return (
     <motion.div variants={itemVariants}
       onHoverStart={() => setHovered(true)}
       onHoverEnd={() => setHovered(false)}
+      onClick={() => window.location.href = `/metrics/${metricRouteMap[m.id] || 'heart-rate'}`}
       style={{
         position: 'relative', borderRadius: 22, padding: '22px 20px',
         background: hovered
@@ -1134,13 +1183,17 @@ export default function DashboardModule() {
 
           {/* Photo + Greeting */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative', zIndex: 1 }}>
-            <div style={{ width: 60, height: 60, borderRadius: '50%', overflow: 'hidden', border: '2.5px solid rgba(255,255,255,0.35)', boxShadow: '0 6px 20px rgba(0,0,0,0.35)', flexShrink: 0 }}>
-              <img src="/founder.jpeg" alt={user?.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            <div style={{ width: 80, height: 80, borderRadius: '50%', overflow: 'hidden', border: '2.5px solid rgba(255,255,255,0.35)', boxShadow: '0 6px 20px rgba(0,0,0,0.35)', flexShrink: 0, background: user?.primaryColor || '#6D28D9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <img src="/founder.jpeg" alt={user?.name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
                 onError={e => {
                   const t = e.target as HTMLImageElement;
                   t.style.display = 'none';
-                  t.parentElement!.style.background = user?.primaryColor || '#6D28D9';
-                  t.parentElement!.innerHTML = `<div style='width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff'>${(user?.name || 'A').charAt(0)}</div>`;
+                  const fallback = document.createElement('span');
+                  fallback.style.fontSize = '22px';
+                  fallback.style.fontWeight = '800';
+                  fallback.style.color = '#fff';
+                  fallback.textContent = getInitials(user?.name);
+                  t.parentElement?.appendChild(fallback);
                 }}
               />
             </div>
@@ -1149,7 +1202,7 @@ export default function DashboardModule() {
                 {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
               </div>
               <div style={{ fontSize: 26, fontWeight: 900, color: 'white', letterSpacing: '-0.02em', fontFamily: 'Space Grotesk, sans-serif', lineHeight: 1.1 }}>
-                Namaste, {user?.name?.split(' ')[0] || 'User'} 🙏
+                Welcome, {user?.name || 'User'}
               </div>
             </div>
           </div>
@@ -1433,6 +1486,12 @@ export default function DashboardModule() {
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                className="btn-secondary"
+                onClick={() => window.location.href = '/medical-reports'}
+              >
+                Open Workspace
+              </button>
               <div style={{ fontSize: 10, fontWeight: 600, padding: '4px 10px', borderRadius: 20, background: 'rgba(16,185,129,0.12)', color: '#10b981', border: '1px solid rgba(16,185,129,0.25)' }}>2 Normal</div>
               <div style={{ fontSize: 10, fontWeight: 600, padding: '4px 10px', borderRadius: 20, background: 'rgba(245,158,11,0.12)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.25)' }}>1 Review</div>
               <div style={{ fontSize: 10, fontWeight: 600, padding: '4px 10px', borderRadius: 20, background: 'rgba(249,115,22,0.12)', color: '#f97316', border: '1px solid rgba(249,115,22,0.25)' }}>1 Border</div>
@@ -1589,10 +1648,18 @@ export default function DashboardModule() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                  <div style={{ fontSize: 9, fontWeight: 800, padding: '3px 8px', borderRadius: 20, background: item.priority === 'High' ? 'rgba(239,68,68,0.15)' : item.priority === 'Medium' ? 'rgba(245,158,11,0.15)' : 'rgba(16,185,129,0.15)', color: item.priority === 'High' ? '#ef4444' : item.priority === 'Medium' ? '#f59e0b' : '#10b981' }}>
+                    {item.priority}
+                  </div>
                   <div style={{ fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 8, background: `${item.badge}18`, color: item.badge, border: `1px solid ${item.badge}30`, textAlign: 'center' }}>
                     {item.status}
                   </div>
+                  <div style={{ fontSize: 9, color: 'var(--text-muted)', maxWidth: 160, textAlign: 'right' }}>{item.suggestion}</div>
                   <ChevronRight size={14} color="var(--text-muted)" />
+                </div>
+                <div style={{ position: 'absolute', bottom: 8, right: 30, display: 'flex', gap: 8 }}>
+                  <button className="btn-secondary" style={{ padding: '4px 8px', fontSize: 10 }}>Reschedule</button>
+                  <button className="btn-primary" style={{ padding: '4px 8px', fontSize: 10 }}>Mark Done</button>
                 </div>
               </motion.div>
             ))}

@@ -7,7 +7,9 @@ import {
   RefreshCw, AtSign, Building2, Check, ChevronLeft, Sun, Moon,
   Shield, Activity, Bell, Zap, Heart, Sparkles,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
+import { getStoredUserByMobile, normalizeMobile, saveStoredUserProfile } from '@/lib/userProfileStorage';
 
 /* ══════════════════════════════════════════════════════════
    TYPES
@@ -147,7 +149,38 @@ const AVATAR_GROUPS = [
 const OTP_LEN = 6;
 
 /* ══════════════════════════════ API ══════════════════════════════ */
+
+/** Send login OTP via WhatsApp (UltraMsg) + SMS (Twilio) simultaneously */
+async function apiSendLoginOtp(phone: string): Promise<{ success: boolean; requestId?: string; channel?: string; whatsappSent?: boolean; smsSent?: boolean; expiresInSeconds?: number; error?: string }> {
+  try {
+    const r = await fetch('/api/login-otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone }),
+    });
+    return r.json();
+  } catch { return { success: false, error: 'Network error' }; }
+}
+
+/** Verify login OTP */
+async function apiVerifyLoginOtp(requestId: string, otp: string): Promise<{ success: boolean; error?: string; phone?: string }> {
+  try {
+    const r = await fetch('/api/login-otp/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId, otp }),
+    });
+    return r.json();
+  } catch { return { success: false, error: 'Network error' }; }
+}
+
+/** Legacy helpers kept for registration step OTP (mobile verify) */
 async function apiSend(id: string, ch: 'mobile' | 'email') {
+  // For registration, reuse the login-otp/send if it's a mobile number
+  if (ch === 'mobile') {
+    const phone = id.replace(/\D/g, '').slice(-10);
+    return apiSendLoginOtp(phone);
+  }
   try {
     const r = await fetch('/api/send-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: id, channel: ch }) });
     return r.json() as Promise<{ success: boolean; hint?: string; error?: string }>;
@@ -166,7 +199,7 @@ interface TTokens { [k: string]: string }
 function LapInput({
   t, icon: Icon, type = 'text', placeholder, value, onChange, onKeyDown, rightEl, disabled = false,
 }: {
-  t: TTokens; icon: React.ElementType; type?: string; placeholder: string;
+  t: TTokens; icon: LucideIcon; type?: string; placeholder: string;
   value: string; onChange: (v: string) => void; onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   rightEl?: React.ReactNode; disabled?: boolean;
 }) {
@@ -307,21 +340,64 @@ function LoginForm({ t, loginTab, setLoginTab, form, setForm, onSuccess }: {
   const [showPw, setShowPw] = useState(false);
   const [otp, setOtp] = useState(Array(OTP_LEN).fill(''));
   const [otpSent, setOtpSent] = useState(false);
+  const [otpRequestId, setOtpRequestId] = useState('');
+  const [otpChannel, setOtpChannel] = useState<string>('');
   const [timer, setTimer] = useState(0);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const rawPhone = normalizeMobile(form.identifier);
+  const storedProfile = rawPhone.length === 10 ? getStoredUserByMobile(rawPhone) : null;
+  const isReturningUser = Boolean(storedProfile?.name);
+  const isOtpReady = rawPhone.length === 10 && Boolean(form.name.trim());
 
   useEffect(() => {
     if (timer > 0) { const id = setTimeout(() => setTimer(p => p - 1), 1000); return () => clearTimeout(id); }
   }, [timer]);
 
+  useEffect(() => {
+    if (loginTab !== 'otp' || rawPhone.length !== 10) return;
+    const profile = getStoredUserByMobile(rawPhone);
+    if (!profile?.name) return;
+
+    setForm(f => ({
+      ...f,
+      name: profile.name,
+      mobile: rawPhone,
+      email: profile.email || f.email,
+      role: profile.role || f.role,
+      gender: profile.gender || f.gender,
+      institute: profile.institute || f.institute,
+      avatar: profile.avatar || f.avatar,
+      primaryColor: profile.primaryColor || f.primaryColor,
+      diseases: profile.diseases || f.diseases,
+      medHistory: profile.medHistory || f.medHistory,
+    }));
+  }, [loginTab, rawPhone, setForm]);
+
   const sendOtp = async () => {
     setErr(''); setLoading(true);
-    const ch = form.identifier.includes('@') ? 'email' : 'mobile';
-    const r = await apiSend(form.identifier, ch);
+    const trimmedName = form.name.trim();
+    if (rawPhone.length !== 10) {
+      setLoading(false);
+      setErr('Please enter a valid 10-digit mobile number to receive OTP.');
+      return;
+    }
+    if (!trimmedName) {
+      setLoading(false);
+      setErr('Please enter your full name to continue.');
+      return;
+    }
+    setForm(f => ({ ...f, name: trimmedName, mobile: rawPhone, identifier: rawPhone }));
+    const r = await apiSendLoginOtp(rawPhone);
     setLoading(false);
-    if (r.success) { setOtpSent(true); setTimer(120); }
-    else setErr(r.error || 'Failed to send OTP');
+    if (r.success && r.requestId) {
+      setOtpSent(true);
+      setOtpRequestId(r.requestId);
+      setOtpChannel(r.channel || '');
+      setTimer(r.expiresInSeconds || 120);
+    } else {
+      setErr(r.error || 'Failed to send OTP. Please check your mobile number.');
+    }
   };
 
   const submit = async () => {
@@ -332,18 +408,42 @@ function LoginForm({ t, loginTab, setLoginTab, form, setForm, onSuccess }: {
     } else {
       const code = otp.join('');
       if (code.length < OTP_LEN) { setLoading(false); setErr('Enter all 6 digits'); return; }
-      const r = await apiVerify(form.identifier, code);
+      const r = await apiVerifyLoginOtp(otpRequestId, code);
       setLoading(false);
-      if (r.success) onSuccess(); else setErr(r.error || 'Invalid OTP');
+      if (r.success) {
+        const verifiedPhone = normalizeMobile(r.phone || rawPhone);
+        saveStoredUserProfile({
+          name: form.name,
+          phone: verifiedPhone,
+          email: form.email,
+          role: form.role,
+          gender: form.gender,
+          institute: form.institute,
+          avatar: form.avatar,
+          primaryColor: form.primaryColor,
+          diseases: form.diseases,
+          medHistory: form.medHistory,
+        });
+        setForm(f => ({ ...f, mobile: verifiedPhone, identifier: verifiedPhone }));
+        onSuccess();
+      } else setErr(r.error || 'Invalid OTP');
     }
   };
+
+  const channelBadge = otpChannel === 'whatsapp+sms'
+    ? '✅ OTP sent via WhatsApp & SMS'
+    : otpChannel === 'whatsapp'
+      ? '📲 OTP sent via WhatsApp'
+      : otpChannel === 'sms'
+        ? '💬 OTP sent via SMS'
+        : '';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Sub-tabs */}
       <div style={{ display: 'flex', background: t.tabBg, borderRadius: 11, padding: 3, gap: 3 }}>
         {(['password', 'otp'] as LoginTab[]).map(tab => (
-          <button key={tab} onClick={() => { setLoginTab(tab); setErr(''); setOtpSent(false); }}
+          <button key={tab} onClick={() => { setLoginTab(tab); setErr(''); setOtpSent(false); setOtpRequestId(''); setOtpChannel(''); }}
             style={{
               flex: 1, height: 36, borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 700,
               fontFamily: 'Inter,sans-serif', transition: 'all 0.25s',
@@ -351,7 +451,7 @@ function LoginForm({ t, loginTab, setLoginTab, form, setForm, onSuccess }: {
               color: loginTab === tab ? t.tabActText : t.tabInact,
               boxShadow: loginTab === tab ? `0 2px 10px ${t.primaryShadow}` : 'none',
             }}>
-            {tab === 'password' ? ' Password' : ' OTP Login'}
+            {tab === 'password' ? '🔑 Password' : '📱 OTP Login'}
           </button>
         ))}
       </div>
@@ -366,14 +466,39 @@ function LoginForm({ t, loginTab, setLoginTab, form, setForm, onSuccess }: {
         </>
       ) : (
         <>
-          <LapInput t={t} icon={AtSign} placeholder="Email or Mobile Number"
-            value={form.identifier} onChange={v => setForm(f => ({ ...f, identifier: v }))} />
+          <LapInput t={t} icon={User} placeholder="Enter your full name"
+            value={form.name} disabled={isReturningUser || otpSent}
+            onChange={v => setForm(f => ({ ...f, name: v }))} />
+          <LapInput t={t} icon={Phone} placeholder="Enter your mobile number"
+            value={form.identifier} disabled={otpSent}
+            onChange={v => {
+              const mobile = normalizeMobile(v);
+              const profile = mobile.length === 10 ? getStoredUserByMobile(mobile) : null;
+              setForm(f => ({
+                ...f,
+                identifier: v,
+                mobile,
+                name: profile?.name || f.name,
+              }));
+            }} />
+          {isReturningUser && !otpSent && (
+            <div style={{ fontSize: 11.5, color: t.stepDone, fontWeight: 700, padding: '2px 3px' }}>
+              Welcome back, {storedProfile?.name}. We found your saved profile.
+            </div>
+          )}
           {!otpSent ? (
-            <LapBtn t={t} onClick={sendOtp} disabled={loading || !form.identifier}>
-              {loading ? <><RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />Sending…</> : 'Send OTP'}
+            <LapBtn t={t} onClick={sendOtp} disabled={loading || !isOtpReady}>
+              {loading ? <><RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />Sending via WhatsApp & SMS…</> : '📲 Send OTP (WhatsApp + SMS)'}
             </LapBtn>
           ) : (
             <>
+              {channelBadge && (
+                <div style={{
+                  textAlign: 'center', fontSize: 12, fontWeight: 600,
+                  color: t.stepDone, padding: '6px 10px',
+                  background: `${t.stepDone}18`, borderRadius: 8,
+                }}>{channelBadge}</div>
+              )}
               <OtpBoxes otp={otp} setOtp={setOtp} t={t} />
               <div style={{ textAlign: 'center', fontSize: 12, color: t.muted }}>
                 {timer > 0 ? `Resend in ${timer}s` : (
@@ -455,6 +580,8 @@ function Step2({ t, form, setForm, onOtpSent }: {
 }) {
   const [otp, setOtp] = useState(Array(OTP_LEN).fill(''));
   const [sent, setSent] = useState(false);
+  const [requestId, setRequestId] = useState('');
+  const [channel, setChannel] = useState('');
   const [timer, setTimer] = useState(0);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
@@ -465,30 +592,51 @@ function Step2({ t, form, setForm, onOtpSent }: {
 
   const send = async () => {
     setErr(''); setLoading(true);
-    const r = await apiSend(form.mobile, 'mobile');
+    const phone = form.mobile.replace(/\D/g, '').slice(-10);
+    const r = await apiSendLoginOtp(phone);
     setLoading(false);
-    if (r.success) { setSent(true); setTimer(120); }
-    else setErr(r.error || 'Failed');
+    if (r.success && r.requestId) {
+      setSent(true);
+      setRequestId(r.requestId);
+      setChannel(r.channel || '');
+      setTimer(r.expiresInSeconds || 120);
+    } else {
+      setErr(r.error || 'Failed to send OTP');
+    }
   };
   const verify = async () => {
     setErr(''); setLoading(true);
-    const r = await apiVerify(form.mobile, otp.join(''));
+    const r = await apiVerifyLoginOtp(requestId, otp.join(''));
     setLoading(false);
     if (r.success) onOtpSent(); else setErr(r.error || 'Invalid OTP');
   };
+  const channelBadge = channel === 'whatsapp+sms'
+    ? '✅ Code sent via WhatsApp & SMS'
+    : channel === 'whatsapp'
+      ? '📲 Code sent via WhatsApp'
+      : channel === 'sms'
+        ? '💬 Code sent via SMS'
+        : '';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
       <div style={{ textAlign: 'center', fontSize: 13.5, color: t.textSub, lineHeight: 1.6 }}>
-        We'll send a verification code to<br />
+        We&apos;ll send a verification code via WhatsApp &amp; SMS to<br />
         <strong style={{ color: t.text }}>{form.mobile || 'your mobile'}</strong>
       </div>
       {!sent ? (
         <LapBtn t={t} onClick={send} disabled={loading || !form.mobile}>
-          {loading ? <><RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />Sending…</> : 'Send Verification Code'}
+          {loading ? <><RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />Sending via WhatsApp & SMS…</> : '📲 Send Verification Code (WhatsApp + SMS)'}
         </LapBtn>
       ) : (
         <>
+          {channelBadge && (
+            <div style={{
+              textAlign: 'center', fontSize: 12, fontWeight: 600,
+              color: t.stepDone, padding: '6px 10px',
+              background: `${t.stepDone}18`, borderRadius: 8,
+            }}>{channelBadge}</div>
+          )}
           <OtpBoxes otp={otp} setOtp={setOtp} t={t} />
           <div style={{ textAlign: 'center', fontSize: 12, color: t.muted }}>
             {timer > 0 ? `Resend in ${timer}s` : <span style={{ color: t.primary, cursor: 'pointer', fontWeight: 700 }} onClick={send}>Resend</span>}
@@ -1051,10 +1199,14 @@ function IPhoneShell({ children, theme }: { children: React.ReactNode; theme: Th
 export default function AuthPage({ onComplete }: { onComplete?: (profile: FormData) => void }) {
   const { setTheme: storeSetTheme } = useAppStore();
 
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof window === 'undefined') return 'dark';
+    const s = localStorage.getItem('as-theme');
+    return s === 'light' ? 'light' : 'dark';
+  });
   const [mode, setMode] = useState<AuthMode>('login');
   const [step, setStep] = useState<RegStep>(1);
-  const [loginTab, setLoginTab] = useState<LoginTab>('password');
+  const [loginTab, setLoginTab] = useState<LoginTab>('otp');
   const [loggedIn, setLoggedIn] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState<FormData>({
@@ -1073,12 +1225,6 @@ export default function AuthPage({ onComplete }: { onComplete?: (profile: FormDa
 
   /* Sync theme to global store */
   useEffect(() => { storeSetTheme(theme === 'dark' ? 'dark' : 'light'); }, [theme, storeSetTheme]);
-
-  /* Load persisted theme */
-  useEffect(() => {
-    const s = localStorage.getItem('as-theme');
-    if (s === 'light') setTheme('light'); else setTheme('dark');
-  }, []);
 
   /* Persist theme */
   useEffect(() => { localStorage.setItem('as-theme', theme); }, [theme]);

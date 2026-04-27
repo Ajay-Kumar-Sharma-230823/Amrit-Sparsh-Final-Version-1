@@ -7,22 +7,23 @@ import { useAppStore } from '@/store/appStore';
 import Sidebar from '@/components/Sidebar';
 import TopBar from '@/components/TopBar';
 import AICharacterWidget from '@/components/AICharacterWidget';
-import ThreeBackground from '@/components/ThreeBackground';
-import { navItems } from '@/components/Sidebar';
-import { Info, LayoutDashboard, Heart, Shield, MapPin, AlertTriangle, CreditCard, Users, Settings } from 'lucide-react';
+import { LayoutDashboard, Heart, AlertTriangle, CreditCard, BrainCircuit, Landmark, CalendarHeart } from 'lucide-react';
 
 // Lazy-load modules
 const DashboardModule = lazy(() => import('@/modules/DashboardModule'));
 const AboutModule = lazy(() => import('@/modules/AboutModule'));
 const EmergencyModule = lazy(() => import('@/modules/EmergencyModule'));
 const MDRModule = lazy(() => import('@/modules/MDRModule'));
-const AIDoctorModule = lazy(() => import('@/modules/AIDoctorModule'));
 const ABHAModule = lazy(() => import('@/modules/ABHAModule'));
 const ASHAModule = lazy(() => import('@/modules/ASHAModule'));
 const MahaKumbhModule = lazy(() => import('@/modules/MahaKumbhModule'));
 const MyHealthModule = lazy(() => import('@/modules/MyHealthModule'));
+const PhysicalActivityModule = lazy(() => import('@/modules/PhysicalActivityModule'));
+const PeriodCareModule = lazy(() => import('@/modules/PeriodCareModule'));
+const StudentHealthcareModule = lazy(() => import('@/modules/StudentHealthcareModule'));
 const MedicalServicesModule = lazy(() => import('@/modules/MedicalServicesModule'));
 const SelfExplanationModule = lazy(() => import('@/modules/SelfExplanationModule'));
+const SchemesModule = lazy(() => import('@/modules/SchemesModule'));
 const SettingsModule = lazy(() => import('@/modules/SettingsModule'));
 
 const ModuleSkeleton = () => (
@@ -53,6 +54,10 @@ const moduleMap: Record<string, React.ReactNode> = {
   about: <AboutModule />,
   dashboard: <DashboardModule />,
   health: <MyHealthModule />,
+  'period-care': <PeriodCareModule />,
+  schemes: <SchemesModule />,
+  'student-healthcare': <StudentHealthcareModule />,
+  'physical-activity': <PhysicalActivityModule />,
   medical: <MedicalServicesModule />,
   mdr: <MDRModule />,
   mahakumbh: <MahaKumbhModule />,
@@ -67,24 +72,34 @@ const moduleMap: Record<string, React.ReactNode> = {
 const mobileNavItems = [
   { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
   { id: 'health', label: 'Health', icon: Heart },
+  { id: 'period-care', label: 'Period', icon: CalendarHeart },
+  { id: 'schemes', label: 'Schemes', icon: Landmark },
+  { id: 'student-healthcare', label: 'Student', icon: BrainCircuit },
   { id: 'emergency', label: 'SOS', icon: AlertTriangle },
   { id: 'abha', label: 'ABHA', icon: CreditCard },
-  { id: 'about', label: 'About', icon: Info },
 ];
 
 export default function AppLayout() {
-  const { theme, sidebarCollapsed, activeModule, setActiveModule } = useAppStore();
+  const { theme, sidebarCollapsed, activeModule, setActiveModule, refreshSession } = useAppStore();
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    const body = document.body;
+    root.setAttribute('data-theme', theme);
+    body.setAttribute('data-theme', theme);
+    root.classList.toggle('dark', theme === 'dark');
+    body.classList.toggle('dark', theme === 'dark');
+    window.localStorage.setItem('as-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    refreshSession();
+  }, [refreshSession]);
 
   const sidebarW = sidebarCollapsed ? 72 : 264;
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }}>
-      <ThreeBackground />
-
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Toaster
         position="top-right"
         toastOptions={{
@@ -130,7 +145,7 @@ export default function AppLayout() {
       </motion.main>
 
       {/* Mobile Layout */}
-      <div style={{ display: 'none' }} className="mobile-layout">
+      <div className="mobile-layout">
         <TopBar />
         <div style={{ padding: '16px 16px 80px', overflowY: 'auto', minHeight: '100vh' }}>
           <AnimatePresence mode="wait">

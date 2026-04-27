@@ -3,13 +3,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  AlertTriangle, Phone, MapPin, FileText, Shield, CheckCircle,
-  X, Loader, QrCode, Share2, Download, Wifi, Activity,
-  Clock, User, HeartPulse, Pill, Stethoscope, ChevronRight,
-  Bell, Send, Copy, RefreshCw,
+  AlertTriangle, Phone, MapPin, FileText, CheckCircle,
+  Loader, QrCode, Download, Wifi, Activity,
+  Clock, HeartPulse, Pill, Stethoscope,
+  Send, Copy, RefreshCw,
 } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
-import { STATIC_MEDICAL_PROFILE, NEARBY_HOSPITALS, EmergencyContact } from '@/lib/emergencyData';
+import { STATIC_MEDICAL_PROFILE, NEARBY_HOSPITALS } from '@/lib/emergencyData';
 import { generateEmergencyPDF, downloadPDF } from '@/lib/pdfGenerator';
 
 // Dynamic QR import
@@ -35,13 +35,37 @@ const SOS_STEPS = [
   { icon: '✅', label: 'Help Dispatched — Stay Calm' },
 ];
 
+const PROTOCOL_STEPS = [
+  { key: 'otpVerified', icon: '✓', label: 'OTP Verified' },
+  { key: 'whatsappSent', icon: '✓', label: 'WhatsApp Sent' },
+  { key: 'emailSent', icon: '✓', label: 'Email Sent' },
+  { key: 'callConnected', icon: '✓', label: 'Call Connected' },
+] as const;
+
+type ProtocolStatus = Record<typeof PROTOCOL_STEPS[number]['key'], boolean>;
+
 export default function EmergencyModule() {
   const { user, setSosActive, sosActive, addAlert } = useAppStore();
 
   const [tab, setTab] = useState<Tab>('sos');
   const [phase, setPhase] = useState<SOSPhase>('idle');
   const [emergencyType, setEmergencyType] = useState('');
-  const [otp, setOtp] = useState(['', '', '', '']);
+  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [activeOtpIndex, setActiveOtpIndex] = useState(0);
+  const [otpRequestId, setOtpRequestId] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [otpDeadline, setOtpDeadline] = useState(0);
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState(60);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [protocolStatus, setProtocolStatus] = useState<ProtocolStatus>({
+    otpVerified: false,
+    whatsappSent: false,
+    emailSent: false,
+    callConnected: false,
+  });
+  const [secureRecordLink, setSecureRecordLink] = useState('');
+  const [manualContactRequired, setManualContactRequired] = useState(false);
   const [currentStep, setCurrentStep] = useState(-1);
   const [location, setLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
   const [selectedHospital, setSelectedHospital] = useState(NEARBY_HOSPITALS[0]);
@@ -54,8 +78,11 @@ export default function EmergencyModule() {
   const [holdProgress, setHoldProgress] = useState(0);
   const holdTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdStart = useRef(0);
+  const otpRequestInFlight = useRef(false);
+  const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   const profile = STATIC_MEDICAL_PROFILE;
+  const primaryEmergencyContact = profile.emergencyContacts[0];
 
   // Load QRCode
   useEffect(() => {
@@ -83,6 +110,46 @@ export default function EmergencyModule() {
     setSosLog(prev => [...prev, { time: new Date().toLocaleTimeString('en-IN'), event, type }]);
   }, []);
 
+  const requestSOSOTP = useCallback(async () => {
+    if (otpRequestInFlight.current) return;
+    if (otpRequestId && otpDeadline > Date.now()) {
+      setPhase('otp');
+      appendLog('Active OTP already pending. Duplicate request blocked.', 'info');
+      return;
+    }
+
+    otpRequestInFlight.current = true;
+    setSendingOtp(true);
+    setPhase('otp');
+    setOtp(['', '', '', '', '', '']);
+    setActiveOtpIndex(0);
+    setOtpError('');
+    setVerifyingOtp(false);
+    appendLog('Requesting WhatsApp OTP for Father', 'info');
+
+    try {
+      const res = await fetch('/api/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: primaryEmergencyContact?.phone || '9685813132', channel: 'whatsapp' }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || data.warning || 'OTP delivery failed');
+      setOtpRequestId(data.requestId);
+      const deadline = Math.min(Number(data.expiresAt || Date.now() + 60 * 1000), Date.now() + 60 * 1000);
+      setOtpDeadline(deadline);
+      setOtpSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+      appendLog(data.channel === 'already-sent' ? 'Duplicate OTP send blocked; using active OTP' : `OTP sent to Father via ${data.channel || 'WhatsApp'}`, 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to send OTP';
+      setOtpError(message);
+      appendLog(`OTP delivery issue: ${message}`, 'warning');
+    } finally {
+      otpRequestInFlight.current = false;
+      setSendingOtp(false);
+    }
+  }, [appendLog, otpDeadline, otpRequestId, primaryEmergencyContact?.phone]);
+
   // Generate QR
   const generateQR = useCallback(async () => {
     setQrLoading(true);
@@ -108,33 +175,106 @@ export default function EmergencyModule() {
     if (tab === 'qr' && !qrUrl) generateQR();
   }, [tab, qrUrl, generateQR]);
 
+  useEffect(() => {
+    if (!otpDeadline || phase !== 'otp') return;
+    const timer = setInterval(() => {
+      const next = Math.max(0, Math.ceil((otpDeadline - Date.now()) / 1000));
+      setOtpSecondsLeft(next);
+      if (next === 0) {
+        setOtpError('OTP entry timed out. Hold SOS again to request a fresh code.');
+        clearInterval(timer);
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [otpDeadline, phase]);
+
+  useEffect(() => {
+    if (phase !== 'otp') return;
+    const firstEmptyIndex = otp.findIndex(digit => !digit);
+    const focusIndex = firstEmptyIndex === -1 ? otp.length - 1 : firstEmptyIndex;
+    const timer = setTimeout(() => otpInputRefs.current[focusIndex]?.focus(), 60);
+    return () => clearTimeout(timer);
+  }, [otp, phase]);
+
   // Hold-to-SOS logic
   const startHold = () => {
-    if (phase !== 'selecting') return;
+    if (phase !== 'selecting' || holdTimer.current || sendingOtp || otpRequestInFlight.current) return;
     holdStart.current = Date.now();
     holdTimer.current = setInterval(() => {
       const elapsed = Date.now() - holdStart.current;
-      const progress = Math.min((elapsed / 1500) * 100, 100);
+      const progress = Math.min((elapsed / 2000) * 100, 100);
       setHoldProgress(progress);
       if (progress >= 100) {
         clearInterval(holdTimer.current!);
+        holdTimer.current = null;
         setHoldProgress(0);
-        setPhase('otp');
+        void requestSOSOTP();
       }
     }, 20);
   };
 
   const stopHold = () => {
-    if (holdTimer.current) clearInterval(holdTimer.current);
+    if (holdTimer.current) {
+      clearInterval(holdTimer.current);
+      holdTimer.current = null;
+    }
     if (holdProgress < 100) setHoldProgress(0);
   };
 
+  const focusOtpInput = (idx: number) => {
+    otpInputRefs.current[idx]?.focus();
+    setActiveOtpIndex(idx);
+  };
+
   const handleOTPInput = (val: string, idx: number) => {
-    const digit = val.replace(/[^0-9]/g, '').slice(-1);
+    const digits = val.replace(/\D/g, '');
+    if (!digits) {
+      const next = [...otp];
+      next[idx] = '';
+      setOtp(next);
+      setOtpError('');
+      return;
+    }
+
     const next = [...otp];
-    next[idx] = digit;
+    digits.slice(0, otp.length - idx).split('').forEach((digit, offset) => {
+      next[idx + offset] = digit;
+    });
     setOtp(next);
-    if (digit && idx < 3) document.getElementById(`sos-otp-${idx + 1}`)?.focus();
+    setOtpError('');
+
+    const nextFocusIndex = Math.min(idx + digits.length, otp.length - 1);
+    if (idx + digits.length < otp.length) {
+      focusOtpInput(nextFocusIndex);
+    } else {
+      focusOtpInput(otp.length - 1);
+    }
+  };
+
+  const handleOTPKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, idx: number) => {
+    if (e.key !== 'Backspace') return;
+    e.preventDefault();
+
+    const next = [...otp];
+    if (next[idx]) {
+      next[idx] = '';
+      setOtp(next);
+      setOtpError('');
+      focusOtpInput(idx);
+      return;
+    }
+
+    if (idx > 0) {
+      next[idx - 1] = '';
+      setOtp(next);
+      setOtpError('');
+      focusOtpInput(idx - 1);
+    }
+  };
+
+  const handleOTPPaste = (e: React.ClipboardEvent<HTMLInputElement>, idx: number) => {
+    e.preventDefault();
+    handleOTPInput(e.clipboardData.getData('text'), idx);
   };
 
   const activateSOS = async () => {
@@ -185,10 +325,87 @@ export default function EmergencyModule() {
     appendLog(`SOS SYSTEM LIVE — ${selectedHospital.name} alerted`, 'success');
   };
 
+  const activateVerifiedSOS = async () => {
+    if (otp.join('').length < 6 || !otpRequestId) return;
+    setVerifyingOtp(true);
+    setOtpError('');
+    setManualContactRequired(false);
+    appendLog('Verifying Identity...', 'info');
+
+    try {
+      const verifyRes = await fetch('/api/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId: otpRequestId, otp: otp.join('') }),
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyData.success) throw new Error(verifyData.error || 'OTP verification failed');
+
+      setProtocolStatus(prev => ({ ...prev, otpVerified: true }));
+      setCurrentStep(0);
+      setPhase('processing');
+      appendLog('OTP Verified', 'success');
+
+      const sosRes = await fetch('/api/sos-trigger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sosAuthToken: verifyData.sosAuthToken,
+          emergencyType: EMERGENCY_TYPES.find(e => e.id === emergencyType)?.label || emergencyType,
+          location,
+          hospitalName: selectedHospital.name,
+          userId: user?.id || 'ajay',
+        }),
+      });
+      const sosData = await sosRes.json();
+      if (!sosData.success && !sosData.statuses) throw new Error(sosData.error || 'Emergency communication failed');
+
+      const statuses = sosData.statuses || {};
+      setProtocolStatus({
+        otpVerified: true,
+        whatsappSent: Boolean(statuses.whatsappSent || statuses.smsFallbackSent),
+        emailSent: Boolean(statuses.emailSent),
+        callConnected: Boolean(statuses.callConnected),
+      });
+      setCurrentStep(3);
+      setSecureRecordLink(sosData.secureRecordLink || '');
+      setManualContactRequired(!sosData.success);
+      setContactStatus({ father: statuses.whatsappSent || statuses.smsFallbackSent ? 'sent' : 'pending' });
+
+      appendLog(statuses.whatsappSent ? 'WhatsApp Sent' : statuses.smsFallbackSent ? 'WhatsApp failed, fallback SMS sent' : 'WhatsApp/SMS delivery failed', statuses.whatsappSent || statuses.smsFallbackSent ? 'success' : 'warning');
+      appendLog(statuses.emailSent ? 'Email Sent with medical PDF' : `Email delivery failed: ${sosData.providerDetails?.email?.detail || 'provider not configured'}`, statuses.emailSent ? 'success' : 'warning');
+      appendLog(statuses.callConnected ? 'Call Connected' : `Voice call failed: ${sosData.providerDetails?.call?.detail || 'call not connected'}`, statuses.callConnected ? 'success' : 'warning');
+
+      setPhase('active');
+      setSosActive(true);
+      addAlert({
+        type: 'sos', title: 'SOS ACTIVE',
+        message: sosData.message || `Emergency SOS activated. ${selectedHospital.name} notified.`,
+        severity: 'critical',
+      });
+      appendLog(`SOS SYSTEM LIVE - ${selectedHospital.name} alerted`, 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Emergency triggered, manual contact required';
+      setOtpError(message);
+      setManualContactRequired(true);
+      appendLog(message, 'warning');
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  void activateSOS;
+
   const cancelSOS = () => {
     setPhase('idle');
     setCurrentStep(-1);
-    setOtp(['', '', '', '']);
+    setOtp(['', '', '', '', '', '']);
+    setOtpRequestId('');
+    setOtpError('');
+    setOtpDeadline(0);
+    setProtocolStatus({ otpVerified: false, whatsappSent: false, emailSent: false, callConnected: false });
+    setSecureRecordLink('');
+    setManualContactRequired(false);
     setSosActive(false);
     setEmergencyType('');
     setContactStatus({});
@@ -401,7 +618,7 @@ export default function EmergencyModule() {
                   </div>
 
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 28 }}>
-                    Hold the SOS button for <strong style={{ color: '#ef4444' }}>1.5 seconds</strong> to activate emergency protocol
+                    Hold the SOS button for <strong style={{ color: '#ef4444' }}>2 seconds</strong> to activate emergency protocol
                   </div>
 
                   {/* ── MEGA 3D SOS BUTTON ── */}
@@ -434,8 +651,7 @@ export default function EmergencyModule() {
 
                     {/* THE 3D BUTTON */}
                     <motion.button
-                      onMouseDown={startHold} onMouseUp={stopHold} onMouseLeave={stopHold}
-                      onTouchStart={startHold} onTouchEnd={stopHold}
+                      onPointerDown={startHold} onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold}
                       animate={holdProgress > 0 ? { scale: 0.94 } : { scale: [1, 1.03, 1] }}
                       transition={holdProgress > 0 ? { duration: 0.1 } : { repeat: Infinity, duration: 1.6, ease: 'easeInOut' }}
                       style={{
@@ -536,24 +752,31 @@ export default function EmergencyModule() {
                     🔐 Identity Verification
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 20 }}>
-                    OTP sent to {profile.phone}. Enter to confirm SOS.
+                    OTP sent to Father ({primaryEmergencyContact?.phone || '9685813132'}). Enter it within 60 seconds.
                   </div>
                   <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 12 }}>
                     {otp.map((digit, i) => (
                       <input key={i} id={`sos-otp-${i}`} value={digit} maxLength={1}
+                        ref={(node) => { otpInputRefs.current[i] = node; }}
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        autoComplete={i === 0 ? 'one-time-code' : 'off'}
                         onChange={(e) => handleOTPInput(e.target.value, i)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Backspace' && !digit && i > 0) document.getElementById(`sos-otp-${i - 1}`)?.focus();
-                        }}
+                        onKeyDown={(e) => handleOTPKeyDown(e, i)}
+                        onPaste={(e) => handleOTPPaste(e, i)}
+                        onFocus={() => setActiveOtpIndex(i)}
                         style={{
                           width: 54, height: 62, textAlign: 'center', fontSize: 26, fontWeight: 700,
-                          background: 'var(--bg-glass)', border: `2px solid ${digit ? '#ef4444' : 'var(--border-color)'}`,
-                          borderRadius: 12, color: 'var(--text-primary)', outline: 'none', transition: 'border-color 0.2s',
+                          background: activeOtpIndex === i ? 'rgba(239,68,68,0.12)' : 'var(--bg-glass)',
+                          border: `2px solid ${activeOtpIndex === i ? '#ef4444' : digit ? 'rgba(239,68,68,0.65)' : 'var(--border-color)'}`,
+                          borderRadius: 12, color: 'var(--text-primary)', outline: 'none',
+                          boxShadow: activeOtpIndex === i ? '0 0 0 4px rgba(239,68,68,0.18)' : 'none',
+                          transition: 'border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease',
                         }} />
                     ))}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--accent-primary)', marginBottom: 16, textAlign: 'center' }}>
-                    💡 Demo: enter <strong>1234</strong>
+                  <div style={{ fontSize: 11, color: otpError ? '#ef4444' : 'var(--accent-primary)', marginBottom: 16, textAlign: 'center', minHeight: 18 }}>
+                    {verifyingOtp ? 'Verifying Identity...' : otpError || `Expires in ${otpSecondsLeft}s`}
                   </div>
                   <div style={{ display: 'flex', gap: 10 }}>
                     <button onClick={() => setPhase('selecting')}
@@ -561,10 +784,10 @@ export default function EmergencyModule() {
                       ← Back
                     </button>
                     <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                      onClick={activateSOS}
-                      disabled={otp.join('').length < 4}
+                      onClick={activateVerifiedSOS}
+                      disabled={otp.join('').length < 6 || verifyingOtp || otpSecondsLeft === 0}
                       style={{
-                        flex: 2, background: otp.join('').length === 4
+                        flex: 2, background: otp.join('').length === 6 && !verifyingOtp && otpSecondsLeft > 0
                           ? 'linear-gradient(135deg, #dc2626, #ef4444)' : 'var(--bg-glass)',
                         border: 'none', borderRadius: 10, padding: 12, cursor: 'pointer',
                         color: 'white', fontWeight: 700, fontSize: 13, transition: 'background 0.2s',
@@ -587,24 +810,37 @@ export default function EmergencyModule() {
                       {phase === 'active' ? '✅ SOS Active — Help on the way!' : '⚡ Activating Emergency Protocol...'}
                     </div>
                   </div>
-                  {SOS_STEPS.map((step, i) => (
+                  {PROTOCOL_STEPS.map((step, i) => (
                     <motion.div key={step.label} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: i * 0.15 }}
-                      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: i < SOS_STEPS.length - 1 ? '1px solid var(--border-color)' : 'none' }}>
+                      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: i < PROTOCOL_STEPS.length - 1 ? '1px solid var(--border-color)' : 'none' }}>
                       <div style={{
                         width: 30, height: 30, borderRadius: '50%', flexShrink: 0, fontSize: 14,
-                        background: i <= currentStep ? '#10b98120' : 'var(--bg-glass)',
-                        border: `2px solid ${i <= currentStep ? '#10b981' : 'var(--border-color)'}`,
+                        background: protocolStatus[step.key] ? '#10b98120' : 'var(--bg-glass)',
+                        border: `2px solid ${protocolStatus[step.key] ? '#10b981' : 'var(--border-color)'}`,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                       }}>
                         {i < currentStep ? '✓' : i === currentStep ? <Loader size={13} color="#f59e0b" style={{ animation: 'spin 1s linear infinite' }} /> : step.icon}
                       </div>
-                      <span style={{ fontSize: 13, fontWeight: i <= currentStep ? 600 : 400, color: i <= currentStep ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                      <span style={{ fontSize: 13, fontWeight: protocolStatus[step.key] ? 600 : 400, color: protocolStatus[step.key] ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                         {step.label}
                       </span>
-                      {i <= currentStep && i < currentStep && <CheckCircle size={14} color="#10b981" style={{ marginLeft: 'auto' }} />}
+                      {protocolStatus[step.key] && <CheckCircle size={14} color="#10b981" style={{ marginLeft: 'auto' }} />}
                     </motion.div>
                   ))}
+
+                  {manualContactRequired && (
+                    <div style={{ marginTop: 14, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 10, padding: 12, color: '#ef4444', fontSize: 12, fontWeight: 700 }}>
+                      Emergency triggered, manual contact required. Call Father at {primaryEmergencyContact?.phone || '9685813132'} immediately.
+                    </div>
+                  )}
+
+                  {secureRecordLink && (
+                    <a href={secureRecordLink} target="_blank" rel="noreferrer"
+                      style={{ marginTop: 12, display: 'block', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 10, padding: 12, color: '#10b981', fontSize: 12, fontWeight: 700, textDecoration: 'none' }}>
+                      Protected medical PDF access link active for 10 minutes
+                    </a>
+                  )}
 
                   {phase === 'active' && (
                     <div style={{ marginTop: 16, display: 'flex', gap: 10 }}>
@@ -1049,7 +1285,7 @@ export default function EmergencyModule() {
                 <div style={{ marginTop: 16, background: 'rgba(245,158,11,0.1)', borderRadius: 10, padding: '10px 14px' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b', marginBottom: 4 }}>📞 Dedicated Emergency Number</div>
                   <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>+91 9686513132</div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Dial from patient's phone → auto triggers SOS</div>
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Dial from patient&apos;s phone → auto triggers SOS</div>
                 </div>
               </div>
 

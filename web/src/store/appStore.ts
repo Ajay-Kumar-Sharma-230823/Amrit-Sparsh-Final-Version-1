@@ -44,6 +44,40 @@ export interface Alert {
   severity:  'low' | 'medium' | 'high' | 'critical';
 }
 
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const SESSION_TOKEN_KEY = 'amrit-sparsh-session-token';
+const SESSION_EXP_KEY = 'amrit-sparsh-session-exp';
+const THEME_STORAGE_KEY = 'as-theme';
+
+const VALID_THEMES: Theme[] = ['light', 'dark', 'pink', 'brown'];
+
+function isTheme(value: string | null): value is Theme {
+  return !!value && VALID_THEMES.includes(value as Theme);
+}
+
+function applyThemeToRoot(theme: Theme) {
+  if (typeof document === 'undefined') return;
+
+  const root = document.documentElement;
+  const body = document.body;
+  root.setAttribute('data-theme', theme);
+  body?.setAttribute('data-theme', theme);
+  root.classList.toggle('dark', theme === 'dark');
+  body?.classList.toggle('dark', theme === 'dark');
+}
+
+function persistTheme(theme: Theme) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+}
+
+function createSessionToken() {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return `as_${crypto.randomUUID()}`;
+  }
+  return `as_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+}
+
 interface AppState {
   // Theme
   theme: Theme;
@@ -52,7 +86,13 @@ interface AppState {
   // Auth
   user: User | null;
   isAuthenticated: boolean;
+  authToken: string | null;
+  sessionExpiry: number | null;
+  hasHydrated: boolean;
+  setHasHydrated: (hydrated: boolean) => void;
   setUser: (user: User) => void;
+  initializeAuth: () => void;
+  refreshSession: () => void;
   logout: () => void;
 
   // Navigation
@@ -114,34 +154,72 @@ const initialMetrics: HealthMetric[] = [
 ];
 
 /** Default guest — replaced by real data after login/register */
-const guestUser: User = {
-  id:           'guest-001',
-  name:         'Guest User',
-  role:         'patient',
-  gender:       '',
-  institute:    '',
-  phone:        '',
-  email:        '',
-  avatar:       '',
-  primaryColor: '#8B5E34',
-  diseases:     [],
-  medHistory:   '',
-  character:    'guardian',
-};
-
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
-      theme: 'dark',
+      theme: 'light',
       setTheme: (theme) => {
         set({ theme });
-        document.documentElement.setAttribute('data-theme', theme);
+        applyThemeToRoot(theme);
+        persistTheme(theme);
       },
 
       user: null,
       isAuthenticated: false,
-      setUser: (user) => set({ user, isAuthenticated: true }),
-      logout: () => set({ user: null, isAuthenticated: false }),
+      authToken: null,
+      sessionExpiry: null,
+      hasHydrated: false,
+      setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
+      setUser: (user) => {
+        const token = createSessionToken();
+        const sessionExpiry = Date.now() + SESSION_TTL_MS;
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(SESSION_TOKEN_KEY, token);
+          window.localStorage.setItem(SESSION_EXP_KEY, String(sessionExpiry));
+        }
+        set({ user, isAuthenticated: true, authToken: token, sessionExpiry });
+      },
+      initializeAuth: () => set((state) => {
+        if (typeof window === 'undefined') return state;
+
+        const storedToken = window.localStorage.getItem(SESSION_TOKEN_KEY);
+        const expRaw = window.localStorage.getItem(SESSION_EXP_KEY);
+        const expiry = expRaw ? Number(expRaw) : Number.NaN;
+        const isSessionValid = Boolean(storedToken) && Number.isFinite(expiry) && expiry > Date.now();
+
+        if (!isSessionValid) {
+          window.localStorage.removeItem(SESSION_TOKEN_KEY);
+          window.localStorage.removeItem(SESSION_EXP_KEY);
+          return {
+            user: null,
+            isAuthenticated: false,
+            authToken: null,
+            sessionExpiry: null,
+          };
+        }
+
+        return {
+          isAuthenticated: true,
+          authToken: storedToken,
+          sessionExpiry: expiry,
+        };
+      }),
+      refreshSession: () => set((state) => {
+        if (!state.isAuthenticated || !state.authToken || typeof window === 'undefined') {
+          return state;
+        }
+
+        const sessionExpiry = Date.now() + SESSION_TTL_MS;
+        window.localStorage.setItem(SESSION_EXP_KEY, String(sessionExpiry));
+        return { sessionExpiry };
+      }),
+      logout: () => {
+        if (typeof window !== 'undefined') {
+          window.localStorage.removeItem(SESSION_TOKEN_KEY);
+          window.localStorage.removeItem(SESSION_EXP_KEY);
+        }
+        set({ user: null, isAuthenticated: false, authToken: null, sessionExpiry: null });
+      },
 
       activeModule: 'about',
       setActiveModule: (module) => set({ activeModule: module }),
@@ -191,7 +269,26 @@ export const useAppStore = create<AppState>()(
         theme:           state.theme,
         user:            state.user,
         isAuthenticated: state.isAuthenticated,
+        authToken:       state.authToken,
+        sessionExpiry:   state.sessionExpiry,
       }),
+      onRehydrateStorage: () => (state) => {
+        const storedTheme = typeof window !== 'undefined'
+          ? window.localStorage.getItem(THEME_STORAGE_KEY)
+          : null;
+        const nextTheme = isTheme(storedTheme) ? storedTheme : state?.theme ?? 'light';
+
+        if (state && state.theme !== nextTheme) {
+          state.setTheme(nextTheme);
+        } else {
+          applyThemeToRoot(nextTheme);
+          persistTheme(nextTheme);
+        }
+
+        state?.initializeAuth();
+        state?.refreshSession();
+        state?.setHasHydrated(true);
+      },
     }
   )
 );

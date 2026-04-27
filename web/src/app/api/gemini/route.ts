@@ -144,8 +144,11 @@ export async function POST(req: NextRequest) {
     console.error('Gemini route error:', err);
     // Even on crash — return a useful answer
     try {
-      const { messages } = await (req as any).json().catch(() => ({ messages: [] }));
-      const lastUserMessage = messages?.filter((m: { role: string }) => m.role === 'user').pop()?.content ?? '';
+      const parsed = (await req.clone().json().catch(() => ({ messages: [] }))) as {
+        messages?: Array<{ role: string; content?: string }>;
+      };
+      const messages = parsed.messages ?? [];
+      const lastUserMessage = messages.filter((m) => m.role === 'user').pop()?.content ?? '';
       return NextResponse.json({ text: getLocalResponse(lastUserMessage), source: 'local' });
     } catch {
       return NextResponse.json({ text: getLocalResponse(''), source: 'local' });

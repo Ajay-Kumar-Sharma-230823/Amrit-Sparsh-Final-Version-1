@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '@/store/appStore';
 import { Bell, Search, Sun, Moon, Sparkles, AlertCircle, CheckCircle, Info, X } from 'lucide-react';
+import BackButton from '@/components/BackButton';
 
 const themeOptions = [
   { id: 'light' as const, label: '☀️ Light', desc: 'Warm Cream' },
@@ -13,10 +14,47 @@ const themeOptions = [
 ];
 
 export default function TopBar() {
-  const { theme, setTheme, user, alerts, unreadCount, markAlertRead } = useAppStore();
+  const { theme, setTheme, user, alerts, unreadCount, markAlertRead, setActiveModule } = useAppStore();
   const [showAlerts, setShowAlerts] = useState(false);
   const [showTheme, setShowTheme] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  const searchableRoutes = useMemo(
+    () => [
+      { id: 'settings', path: '/settings', module: 'settings', aliases: ['settings', 'setting', 'preferences', 'config'] },
+      { id: 'dashboard', path: '/dashboard', module: 'dashboard', aliases: ['dashboard', 'home', 'overview'] },
+      { id: 'profile', path: '/profile', module: 'settings', aliases: ['profile', 'account', 'user'] },
+      { id: 'schemes', path: '/schemes', module: 'schemes', aliases: ['schemes', 'scheme', 'government', 'ayushman', 'benefits', 'jan aushadhi'] },
+      { id: 'appointments', path: '/appointments', module: 'medical', aliases: ['appointments', 'appointment', 'booking'] },
+      { id: 'reports', path: '/reports', module: 'health', aliases: ['reports', 'report', 'records'] },
+      { id: 'doctors', path: '/doctors', module: 'medical', aliases: ['doctors', 'doctor', 'physician', 'consult'] },
+      { id: 'certificates', path: '/certificates', module: 'abha', aliases: ['certificates', 'certificate', 'abha card', 'health card'] },
+      { id: 'sos', path: '/emergency', module: 'emergency', aliases: ['sos', 'emergency', 'urgent'] },
+    ],
+    []
+  );
+
+  const matchedSearchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return searchableRoutes.filter((item) =>
+      item.aliases.some((alias) => alias.includes(q)) || item.id.includes(q)
+    );
+  }, [searchQuery, searchableRoutes]);
+
+  const handleSearchSubmit = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return;
+
+    const bestMatch = matchedSearchResults[0];
+    if (!bestMatch) return;
+
+    setActiveModule(bestMatch.module);
+    window.history.pushState({}, '', bestMatch.path);
+    setSearchFocused(false);
+  };
 
   const themeIcon = theme === 'dark' ? '🌙' : theme === 'pink' ? '💗' : theme === 'brown' ? '🏔️' : '☀️';
 
@@ -29,22 +67,89 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      {/* Search */}
-      <div style={{ flex: 1, maxWidth: 440, display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 12, padding: '0 14px', height: 40 }}>
-        <Search size={15} color="var(--text-muted)" />
-        <input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search health records, doctors..."
-          className="search-input"
-          style={{ flex: 1, background: 'none', border: 'none', outline: 'none', fontSize: 13, color: 'var(--text-primary)', padding: 0 }}
-        />
-        <kbd style={{ background: 'var(--accent-surface)', borderRadius: 6, padding: '2px 7px', fontSize: 10, color: 'var(--text-muted)', fontFamily: 'monospace', border: '1px solid var(--border-color)' }}>
-          ⌘K
-        </kbd>
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
+        <BackButton />
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
+      {/* Center Search */}
+      <div style={{ position: 'relative', width: 'clamp(280px, 46vw, 720px)', maxWidth: '50%' }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          background: 'var(--bg-input)',
+          border: '1px solid var(--border-color)',
+          borderRadius: 999,
+          padding: '0 16px',
+          height: 44,
+          boxShadow: searchFocused ? 'var(--shadow-sm)' : 'none',
+        }}>
+          <Search size={16} color="var(--text-muted)" />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={handleSearchSubmit}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 120)}
+            placeholder="Search pages (settings, doctors, reports...)"
+            className="search-input"
+            style={{ flex: 1, background: 'none', border: 'none', outline: 'none', fontSize: 13, color: 'var(--text-primary)', padding: 0 }}
+          />
+        </div>
+        <AnimatePresence>
+          {searchFocused && searchQuery.trim() && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: 0,
+                right: 0,
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-color)',
+                borderRadius: 12,
+                boxShadow: 'var(--shadow-md)',
+                overflow: 'hidden',
+                zIndex: 210,
+              }}
+            >
+              {matchedSearchResults.length > 0 ? (
+                matchedSearchResults.slice(0, 6).map((result) => (
+                  <button
+                    key={result.id}
+                    type="button"
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      setActiveModule(result.module);
+                      window.history.pushState({}, '', result.path);
+                      setSearchQuery(result.id);
+                      setSearchFocused(false);
+                    }}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      border: 'none',
+                      background: 'transparent',
+                      padding: '10px 12px',
+                      fontSize: 12.5,
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {result.id} <span style={{ color: 'var(--text-muted)' }}>→ {result.path}</span>
+                  </button>
+                ))
+              ) : (
+                <div style={{ padding: '11px 12px', fontSize: 12, color: 'var(--text-muted)' }}>No results found</div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'flex-end' }}>
         {/* Theme */}
         <div style={{ position: 'relative' }}>
           <motion.button
@@ -163,6 +268,15 @@ export default function TopBar() {
               </motion.div>
             )}
           </AnimatePresence>
+        </div>
+
+        <div style={{ textAlign: 'right', minWidth: 0 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 150 }}>
+            {user?.name || 'User'}
+          </div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'capitalize' }}>
+            {user?.role || 'Patient'}
+          </div>
         </div>
 
         {/* Avatar */}
